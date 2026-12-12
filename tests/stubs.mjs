@@ -541,6 +541,7 @@ const DEFAULTS = {
     'edge-trigger-width': 4,
     'edge-trigger-delay': 250,
     'show-app-icons': true,
+    'icon-size': 22,
     'sidebar-mode': 'groups',
     'card-base-scale': 70,
     'perspective-angle': 22,

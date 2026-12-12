@@ -469,7 +469,8 @@ test('a card never overflows the sidebar, at any stack depth or angle', () => {
 
 /* ═══ bottom position: the stack laid out as a horizontal strip ══════ */
 
-const CARD_PAD_Y = 8, STACK_V = 4, ICON_ROW = 22 + 5;
+// The icon row is drawn over the thumbnail, so it adds no card height.
+const CARD_PAD_Y = 8, STACK_V = 4;
 
 test('bottom: a card never overflows the strip height, at any depth or angle', () => {
     wsm.reset(1);
@@ -482,7 +483,7 @@ test('bottom: a card never overflows the strip height, at any depth or angle', (
             for (const layers of [1, 2, 3, 5]) {
                 const [, th] = sidebar._thumbSize(layers);
                 const fan = (Math.min(Math.max(layers, 1), 3) - 1) * th * (STACK_V / 170);
-                const outer = th + fan + 2 * CARD_PAD_Y + ICON_ROW;
+                const outer = th + fan + 2 * CARD_PAD_Y;
                 const projected = outer * (1 + (angle / 45) * PERSP_HEADROOM);
                 assert.ok(projected <= thickness,
                     `strip ${thickness}px, angle ${angle}°, ${layers} windows: card projects ${projected.toFixed(1)}px tall`);
@@ -820,7 +821,7 @@ test('HiDPI: user pixel settings and thumbnails share one unit, so cards still f
     }
 });
 
-test('the 3D rotation is applied to the card, not to the thumbnail inside it', () => {
+test('the 3D tilt and hover zoom live on the thumbnail, so the icon row never moves', () => {
     const [ws0] = wsm.reset(1);
     wsm.setActive(ws0);
     const sidebar = makeSidebar(makeSettings({ 'perspective-angle': 22 }));
@@ -830,10 +831,20 @@ test('the 3D rotation is applied to the card, not to the thumbnail inside it', (
     sidebar._cards = [card];
 
     sidebar._animateCardsEntrance();
-    assert.equal(card.rotation_angle_y, 22,
-        'card is not rotated; the pill background would stay flat while its content tilts');
-    assert.equal(thumb.rotation_angle_y, undefined,
-        'thumbnail is still rotated independently of the pill that must contain it');
+    assert.equal(card.rotation_angle_y, undefined,
+        'the card must stay untransformed, or its icon row would tilt with the thumbnail');
+    assert.equal(thumb.rotation_angle_y, 22,
+        'the thumbnail carries the perspective tilt');
+
+    // Hover: the bell curve must reach the thumbnail only, never the card.
+    let cardAnimated = false;
+    card.ease = () => { cardAnimated = true; };
+    let thumbAnim = null;
+    thumb.ease = props => { thumbAnim = props; };
+    sidebar._applyBellCurve(0);
+    assert.ok(!cardAnimated, 'hovering must not animate the card, or the icon row would move');
+    assert.ok(thumbAnim && thumbAnim.scale_x > 1, 'hovering zooms the thumbnail instead');
+    assert.equal(thumbAnim.rotation_angle_y, 0, 'the focused thumbnail goes flat');
 });
 
 /* ═══ #19: an empty stage must not produce negative geometry ════════ */
@@ -1299,7 +1310,7 @@ test('all-windows hides the focused window (already in front of you)', () => {
     assert.equal(sidebar._cards.length, 1, 'only the non-focused window should get a card');
 });
 
-test('all-windows emits no header for a workspace with nothing to show', () => {
+test('all-windows draws no Workspace headings at all', () => {
     const [ws0, ws1] = wsm.reset(2);
     wsm.setActive(ws0);
     ws0.adopt(new FakeWindow('appA'));
@@ -1310,7 +1321,7 @@ test('all-windows emits no header for a workspace with nothing to show', () => {
 
     const headers = sidebar._box.get_children()
         .filter(c => typeof c.text === 'string' && c.text.startsWith('Workspace'));
-    assert.equal(headers.length, 1, 'an empty workspace must not leave a dangling header');
+    assert.equal(headers.length, 0, 'the per-workspace heading is gone by design');
 });
 
 test('all-windows caps cards and reports the remainder', () => {
@@ -1327,7 +1338,7 @@ test('all-windows caps cards and reports the remainder', () => {
     assert.equal(overflow.text, '+4', '12 windows minus the 8 drawn');
 });
 
-test('all-windows headers are not hover targets', () => {
+test('the all-windows column holds only cards, so every child is a hover target', () => {
     const [ws0, ws1] = wsm.reset(2);
     wsm.setActive(ws0);
     ws0.adopt(new FakeWindow('appA'));
@@ -1336,10 +1347,37 @@ test('all-windows headers are not hover targets', () => {
     const sidebar = allWindowsSidebar();
     sidebar._refreshAllWindows();
 
-    // 2 headers + 2 cards in the column, but only the cards are bell-curve targets.
-    assert.equal(sidebar._cards.length, 2, 'headers must never be pushed to _cards');
-    assert.ok(sidebar._box.get_children().length > sidebar._cards.length,
-        'headers should still be present in the column');
+    assert.equal(sidebar._cards.length, 2, 'one card per window');
+    assert.equal(sidebar._box.get_children().length, sidebar._cards.length,
+        'no heading actors left in the column');
+});
+
+test('only a window that just joined fades in, not the cards already on screen', () => {
+    const [ws0] = wsm.reset(1);
+    wsm.setActive(ws0);
+    const sidebar = allWindowsSidebar();
+
+    const mkCard = keys => {
+        const c = new St.BoxLayout();
+        c._winKeys = keys;
+        c._thumb = new St.Widget();
+        return c;
+    };
+    const oldCard = mkCard([1]);
+    const newCard = mkCard([2]);
+    sidebar._cards = [oldCard, newCard];
+    sidebar._seenWindowSeqs = new Set([1]);   // window 1 was already drawn
+
+    let oldAnimated = false, newAnimated = false;
+    oldCard.ease = () => { oldAnimated = true; };
+    newCard.ease = () => { newAnimated = true; };
+    sidebar._animateCardsEntrance();
+
+    assert.ok(!oldAnimated, 'a card already on screen must not replay the fade');
+    assert.equal(oldCard.opacity, 255, 'it settles straight to its resting opacity');
+    assert.ok(newAnimated, 'the newly joined window must fade in');
+    assert.equal(newCard.opacity, 0, 'its fade starts from invisible');
+    assert.ok(sidebar._seenWindowSeqs.has(2), 'the new window is remembered as seen');
 });
 
 test('activating from all-windows never minimizes or regroups anything', () => {
@@ -1508,7 +1546,8 @@ test('a merged app card shows one icon per member app', () => {
     const group = { key: 'firefox', app: appA, apps: [appA, appB], windows: [winA, winB] };
     const card = sidebar._makeAppCard(group);
 
-    const iconBox = card.get_children().find(c => c !== card._thumb);
+    // Icons now overlay the thumbnail inside a body actor, not as a sibling card child.
+    const iconBox = card._thumb.get_parent().get_children().find(c => c !== card._thumb);
     assert.ok(iconBox, 'expected an icon row for a merged card');
     assert.equal(iconBox.get_children().length, 2, 'expected one icon per member app');
 });
@@ -1521,7 +1560,7 @@ test('an unmerged app card still shows exactly one icon (no regression)', () => 
 
     const group = { key: 'firefox', app: appA, apps: [appA], windows: [winA] };
     const card = sidebar._makeAppCard(group);
-    const iconBox = card.get_children().find(c => c !== card._thumb);
+    const iconBox = card._thumb.get_parent().get_children().find(c => c !== card._thumb);
     assert.equal(iconBox.get_children().length, 1);
 });
 
@@ -1529,6 +1568,24 @@ test('an unmerged app card still shows exactly one icon (no regression)', () => 
 
 function fakeButtonEvent(button) { return { get_button: () => button }; }
 function fakeMotionEvent(x, y) { return { get_coords: () => [x, y] }; }
+
+test('the icon row hangs off the thumbnail bottom-left tip and follows icon-size', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'show-app-icons': true, 'icon-size': 40 }));
+    const app = { get_id: () => 'firefox', create_icon_texture: s => { const i = new St.Widget(); i.set_size(s, s); return i; } };
+    const win = new FakeWindow('firefox'); win._ws = wsm.get_workspace_by_index(0);
+
+    const group = { key: 'firefox', app, apps: [app], windows: [win] };
+    const card = sidebar._makeAppCard(group);
+    const thumb = card._thumb;
+    const iconBox = thumb.get_parent().get_children().find(c => c !== thumb);
+
+    // tip of the thumbnail (0, front height) lands on the first icon's centre
+    assert.equal(iconBox.x, -20, 'row must start half an icon left of the thumbnail edge');
+    assert.equal(iconBox.y, thumb._frontLayer.height - 20,
+        'row must be centred on the thumbnail bottom edge');
+    assert.equal(iconBox.get_children()[0].width, 40, 'icon-size must size the texture');
+});
 
 test('a click with no movement still activates the app (no regression from drag wiring)', () => {
     wsm.reset(1);
