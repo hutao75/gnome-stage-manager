@@ -248,6 +248,23 @@ export default class StageManagerPreferences extends ExtensionPreferences {
             _('Pointer must rest on the edge this long before the sidebar opens (ms, 0 = instant)'),
             0, 1000, 50);
 
+        // Fullscreen behaviour: hidden by default, or revealed by a deliberate
+        // edge bump (Dash to Dock style) when the user opts in.
+        const fullscreenSwitch = new Adw.SwitchRow({
+            title: _('Reveal in Fullscreen on Edge Bump'),
+            subtitle: _('While fullscreen, bump the pointer into the edge to bring the sidebar up'),
+        });
+        settings.bind('fullscreen-hot-edge', fullscreenSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
+        sizeGroup.add(fullscreenSwitch);
+        const bumpDistanceRow = this._addSpinRow(sizeGroup, settings, 'fullscreen-bump-distance',
+            _('Edge Bump Distance'),
+            _('Pixels the pointer must travel towards the edge'), 20, 400, 10);
+        const bumpTimeoutRow = this._addSpinRow(sizeGroup, settings, 'fullscreen-bump-timeout',
+            _('Edge Bump Reaction Window'),
+            _('Time allowed to cover that distance (ms); raise it for a trackpad'), 50, 2000, 50);
+        settings.bind('fullscreen-hot-edge', bumpDistanceRow, 'sensitive', Gio.SettingsBindFlags.GET);
+        settings.bind('fullscreen-hot-edge', bumpTimeoutRow, 'sensitive', Gio.SettingsBindFlags.GET);
+
         // Stack Layout — position only applies to the Stack layout; the card
         // list itself stays a vertical column either way (see CLAUDE.md on
         // why Bottom isn't offered here yet).

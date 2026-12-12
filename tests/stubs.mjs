@@ -222,6 +222,8 @@ export const GLib = {
     SOURCE_CONTINUE: true,
     timeout_add: (_prio, ms, cb) => clock.add(ms, cb),
     source_remove: id => clock.remove(id),
+    // Wall clock in µs. Driven by the fake clock so timing-based logic is testable.
+    get_monotonic_time: () => clock.now * 1000,
 };
 
 /* ── Fake window / workspace / workspace-manager ─────────────────────── */
@@ -542,6 +544,9 @@ const DEFAULTS = {
     'edge-trigger-delay': 250,
     'show-app-icons': true,
     'icon-size': 22,
+    'fullscreen-hot-edge': false,
+    'fullscreen-bump-distance': 120,
+    'fullscreen-bump-timeout': 350,
     'sidebar-mode': 'groups',
     'card-base-scale': 70,
     'perspective-angle': 22,

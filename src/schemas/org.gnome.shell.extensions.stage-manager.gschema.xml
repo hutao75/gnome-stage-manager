@@ -93,6 +93,26 @@
             <description>Width of the invisible hot zone at the screen edge to trigger the sidebar.</description>
         </key>
 
+        <key name="fullscreen-hot-edge" type="b">
+            <default>false</default>
+            <summary>Reveal in Fullscreen on Edge Bump</summary>
+            <description>While a window is fullscreen the sidebar normally stays hidden. Turn this on to reveal it by bumping the pointer into the screen edge, the way Dash to Dock works. The pointer has to travel over the full trigger distance within the reaction window below, so merely parking the cursor near the edge does nothing.</description>
+        </key>
+
+        <key name="fullscreen-bump-distance" type="i">
+            <default>120</default>
+            <range min="20" max="400"/>
+            <summary>Edge Bump Distance</summary>
+            <description>How far in pixels the pointer must travel towards the edge during a fullscreen reveal. Smaller values make the trigger easier to hit.</description>
+        </key>
+
+        <key name="fullscreen-bump-timeout" type="i">
+            <default>350</default>
+            <range min="50" max="2000"/>
+            <summary>Edge Bump Reaction Window</summary>
+            <description>Time in milliseconds within which the pointer must cover the bump distance. Smaller values require a faster flick. Raise it for a trackpad, lower it for a mouse.</description>
+        </key>
+
         <key name="edge-trigger-delay" type="i">
             <default>250</default>
             <range min="0" max="1000"/>

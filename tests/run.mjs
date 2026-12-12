@@ -396,6 +396,70 @@ test('#2 a window going fullscreen during the dwell suppresses the reveal', () =
     assert.equal(sidebar._shown, 0, 'the fullscreen check must be re-run when the timer fires');
 });
 
+/* ═══ fullscreen: hidden by default, Dash-to-Dock edge bump to reveal ══ */
+
+test('fullscreen keeps the sidebar hidden by default', () => {
+    const sidebar = edgeSidebar(0);
+    sidebar._fullscreen = () => true;
+    assert.equal(sidebar._fullscreen_hidden(), true, 'default: fullscreen suppresses the sidebar');
+    sidebar._show();
+    assert.equal(sidebar._visible ?? false, false, '_show() must refuse while fullscreen');
+});
+
+test('with the hot edge on, a fullscreen bump reveals the sidebar', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'fullscreen-hot-edge': true,
+        'fullscreen-bump-distance': 100,
+        'fullscreen-bump-timeout': 1000,
+    }));
+    sidebar._scaleFactor = 1;
+    sidebar._fullscreen = () => true;
+    assert.equal(sidebar._fullscreen_hidden(), false, 'the hot edge disables the suppression');
+
+    // A small nudge is not a gesture: the configured distance has to be covered.
+    sidebar._bumpSamples = [];
+    assert.equal(sidebar._bumpDetected(900), false);
+    assert.equal(sidebar._bumpDetected(895), false, 'a few pixels is not a bump');
+
+    // Left edge: the pointer travels in -x. 900 → 2 is a real flick.
+    sidebar._bumpSamples = [];
+    sidebar._bumpDetected(900);
+    assert.equal(sidebar._bumpDetected(2), true, 'a real flick towards the edge must fire');
+    assert.equal(sidebar._bumpSamples.length, 0, 'one bump, one reveal');
+});
+
+test('a bump towards the far edge never fires', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'fullscreen-hot-edge': true,
+        'fullscreen-bump-distance': 100,
+        'fullscreen-bump-timeout': 1000,
+    }));
+    sidebar._scaleFactor = 1;
+
+    // Left edge, moving away from it (+x) is not a bump.
+    sidebar._bumpSamples = [];
+    sidebar._bumpDetected(5);
+    assert.equal(sidebar._bumpDetected(400), false, 'moving away from the edge is not a bump');
+});
+
+test('a slow approach is ignored once it falls outside the reaction window', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'fullscreen-hot-edge': true,
+        'fullscreen-bump-distance': 100,
+        'fullscreen-bump-timeout': 200,
+    }));
+    sidebar._scaleFactor = 1;
+    sidebar._pos = 'left';
+    sidebar._bumpSamples = [];
+    sidebar._bumpDetected(900);
+    clock.advance(500);                       // past the reaction window
+    assert.equal(sidebar._bumpDetected(2), false,
+        'a slow drift spread over more than the window is not a bump');
+});
+
 /* ═══ #17: thumbnails keep aspect ratio and drop the CSD shadow ═════ */
 
 test('#17 the whole window is shown, scaled to fit and never cropped', () => {

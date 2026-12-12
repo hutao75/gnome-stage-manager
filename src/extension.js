@@ -473,6 +473,7 @@ class StageSidebar {
         this._killHoverTimer();
         this._killSwapTimer();
         this._killEdgeTimer();
+        this._disarmBumpWatch();
         this._killCoverTimer();
         this._killDeskTimer();
         // Anything the named fields above did not cover.
@@ -538,7 +539,7 @@ class StageSidebar {
         this._edge.set_position(edgeX, edgeY);
         Main.layoutManager.addChrome(this._edge, { trackFullscreen: false });
         this._sig(this._edge, 'enter-event', () => {
-            if (this._fullscreen()) return;
+            if (this._fullscreen_hidden()) return;
             const delay = this._EDGE_DELAY_MS;
             if (delay <= 0) {
                 this._revealFromEdge();
@@ -549,7 +550,7 @@ class StageSidebar {
                 this._untrackTimer(this._edgeTimer); this._edgeTimer = null;
                 // Re-checked: the dwell is long enough for a window to have
                 // gone fullscreen since the pointer arrived.
-                if (!this._fullscreen()) this._revealFromEdge();
+                if (!this._fullscreen_hidden()) this._revealFromEdge();
                 return GLib.SOURCE_REMOVE;
             });
             this._timers.push(this._edgeTimer);
@@ -942,9 +943,73 @@ class StageSidebar {
      *  fullscreen) — otherwise it steals input along the screen edge. */
     _syncEdge() {
         if (!this._edge) return;
-        const wanted = !this._visible && !this._fullscreen();
+        const wanted = !this._visible && !this._fullscreen_hidden();
         if (wanted) this._edge.show();
         else this._edge.hide();
+    }
+
+    // ── Fullscreen edge bump (Dash to Dock style) ───────────────────────
+
+    /** Record a pointer position and report whether it is an edge bump: the
+     *  pointer travelled the configured distance towards the screen edge
+     *  within the reaction window.
+     *
+     *  Parking the cursor near the edge must NOT reveal anything — in
+     *  fullscreen that is exactly what a video player's own controls sit on
+     *  top of. Only a deliberate flick towards the edge counts. */
+    _bumpDetected(px) {
+        const now = GLib.get_monotonic_time() / 1000;   // µs → ms
+        const window = this._settings.get_int('fullscreen-bump-timeout');
+        const samples = this._bumpSamples ?? (this._bumpSamples = []);
+        samples.push({ x: px, t: now });
+        // Trim by age, not by count: a count cap could drop the start of a
+        // gesture that is still perfectly fast enough to count as a bump.
+        while (samples.length > 1 && now - samples[0].t > window) samples.shift();
+
+        const wanted = this._settings.get_int('fullscreen-bump-distance') * this._scaleFactor;
+        // Sign that turns an x delta into "pixels travelled towards the edge":
+        // on the left edge that is -x, on the right edge +x.
+        const towards = this._POS === 'right' ? 1 : -1;
+
+        // Oldest sample still inside the window is the start of the gesture.
+        let base = null;
+        for (const smp of samples) {
+            if (now - smp.t <= window) { base = smp; break; }
+        }
+        if (base && base !== samples[samples.length - 1]) {
+            const travelled = (px - base.x) * towards;
+            if (travelled >= wanted) {
+                samples.length = 0;   // one bump, one reveal
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** While fullscreen with the hot edge on, watch motion and reveal on a
+     *  bump. Connected and disconnected with the fullscreen state. */
+    _armBumpWatch() {
+        this._disarmBumpWatch();
+        if (!this._fullscreen() || !this._settings.get_boolean('fullscreen-hot-edge'))
+            return;
+        this._bumpSamples = [];
+        // connectObject(this) ties the handler to this object, so disable()
+        // drops it with every other handler on global.stage.
+        global.stage.connectObject('motion-event', (_a, ev) => {
+            if (this._visible) return Clutter.EVENT_PROPAGATE;
+            const [px] = ev.get_coords();
+            if (this._bumpDetected(px)) this._revealFromEdge();
+            return Clutter.EVENT_PROPAGATE;
+        }, this);
+        this._bumpWatched = true;
+    }
+
+    _disarmBumpWatch() {
+        if (this._bumpWatched) {
+            global.stage.disconnectObject(this);
+            this._bumpWatched = false;
+        }
+        this._bumpSamples = [];
     }
 
     // ── Layout rebuild (monitor / scale / size setting change) ───────────
@@ -1114,6 +1179,14 @@ class StageSidebar {
         this._sig(this._settings, 'changed::perspective-angle', () => {
             if (this._visible) this._refresh();
         });
+        // The fullscreen hot edge: arm/disarm the motion watch as it is toggled,
+        // and refresh the bump thresholds take effect immediately.
+        for (const key of ['fullscreen-hot-edge', 'fullscreen-bump-distance',
+                           'fullscreen-bump-timeout']) {
+            this._sig(this._settings, `changed::${key}`, () => {
+                this._onFullscreen();
+            });
+        }
     }
 
     // ── Group management (for 'groups' mode) ─────────────────────────────
@@ -1577,12 +1650,22 @@ class StageSidebar {
 
     // ── Fullscreen ──
 
+    /** Is a window fullscreen right now? Used for input, struts and the panel's
+     *  draw state, so it stays true even when the hot edge is enabled. */
     _fullscreen() {
         return global.display.get_monitor_in_fullscreen(_getMon().index);
     }
 
+    /** Should fullscreen keep the sidebar away? Always, unless the user asked
+     *  for the Dash-to-Dock style edge bump — then the edge has to stay live. */
+    _fullscreen_hidden() {
+        if (!this._fullscreen()) return false;
+        return !this._settings.get_boolean('fullscreen-hot-edge');
+    }
+
     _onFullscreen() {
-        if (this._fullscreen()) {
+        this._armBumpWatch();
+        if (this._fullscreen_hidden()) {
             this._destroyPreview();
             if (this._visible) {
                 this._visible = false;
@@ -1668,7 +1751,7 @@ class StageSidebar {
     // one meant a pointer returning mid-slide-out was dropped with nothing to retry.
     _show() {
         if (this._visible || !this._panel) return;
-        if (this._fullscreen()) return;
+        if (this._fullscreen_hidden()) return;
 
         this._visible = true;
         this._refresh();
@@ -2685,7 +2768,9 @@ class StageSidebar {
       * minimize, unminimize, window map/destroy, and setting toggle.
       */
     _syncForceShow() {
-        if (this._fullscreen()) return;
+        // Only the default fullscreen mode suppresses force-show. With the hot
+        // edge on the user asked for a way in, so it must not be blocked here.
+        if (this._fullscreen_hidden()) return;
 
         if (this._shouldForceShow()) {
             // Empty desktop — make sure sidebar is visible.
@@ -3347,7 +3432,7 @@ class ArcSidebar {
 
         // Same dwell as StageSidebar — see the enter-event there and issue #2.
         this._sig(this._edge, 'enter-event', () => {
-            if (this._isVisible || this._fullscreen()) return;
+            if (this._isVisible || this._fullscreen_hidden()) return;
             const delay = this._EDGE_DELAY_MS;
             if (delay <= 0) {
                 this._showPanel();
@@ -3356,7 +3441,7 @@ class ArcSidebar {
             this._killEdgeTimer();
             this._edgeTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
                 this._untrackTimer(this._edgeTimer); this._edgeTimer = null;
-                if (!this._isVisible && !this._fullscreen()) this._showPanel();
+                if (!this._isVisible && !this._fullscreen_hidden()) this._showPanel();
                 return GLib.SOURCE_REMOVE;
             });
             this._timers.push(this._edgeTimer);
@@ -3383,11 +3468,18 @@ class ArcSidebar {
      *  Left up while Arc was open, it sat on top of the carousel and took the
      *  pointer at the screen edge, which read as leaving and started a hide. */
     _syncEdge() {
-        if (this._edge) this._edge.visible = !this._isVisible && !this._fullscreen();
+        if (this._edge) this._edge.visible = !this._isVisible && !this._fullscreen_hidden();
     }
 
     _fullscreen() {
         return global.display.get_monitor_in_fullscreen(this._monitor?.index ?? 0);
+    }
+
+    /** See StageSidebar._fullscreen_hidden(): fullscreen keeps Arc away unless
+     *  the user opted into the edge bump. */
+    _fullscreen_hidden() {
+        if (!this._fullscreen()) return false;
+        return !this._settings.get_boolean('fullscreen-hot-edge');
     }
 
     _destroyUI() {
@@ -4189,6 +4281,7 @@ class ArcSidebar {
 
     _showPanel() {
         if (this._isVisible || !this._panel) return;
+        if (this._fullscreen_hidden()) return;
         this._isVisible = true;
         this._syncEdge();
         this._syncPanel();
