@@ -485,6 +485,76 @@ test('the hover strip is hidden while a maximized window covers the sidebar', ()
         'no proximity strip while a window owns the screen');
 });
 
+test('a window maximizing arms the strike watch without a size-change signal', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'sidebar-hide-when-covered': true,
+        'fullscreen-hot-edge': true,
+    }));
+    let covered = false;
+    sidebar._windowCoversPanel = () => covered;
+    sidebar._fullscreen = () => false;
+
+    // Maximizing does not emit size-change in the real compositor: the only
+    // thing that can notice it is the window's own maximize-state signal.
+    const win = new FakeWindow('firefox');
+    wsm.get_workspace_by_index(0).adopt(win);
+    // _wire() installs the real signal wiring, including the initial sweep that
+    // picks up windows that already exist. The test must go through it rather
+    // than calling _syncMaximizeWatches() itself, or the wiring is never tested.
+    sidebar._wire();
+    assert.ok(sidebar._maximizeWatched.has(win),
+        'every existing window must be watched by _wire() alone');
+
+    sidebar._disarmBumpWatch();                // start from a known state
+    assert.ok(!sidebar._bumpWatched, 'nothing covers the panel yet');
+
+    covered = true;
+    win.maximized_vertically = false;          // what mutter does on maximize
+    win._sigs.filter(h => h.sig === 'notify::maximized-vertically').forEach(h => h.cb(win));
+    clock.advance(500);                        // the cover check is debounced
+
+    assert.equal(sidebar._bumpWatched, true,
+        'maximizing a window over the sidebar must arm the strike watch');
+});
+
+test('unmaximizing disarms the strike watch again', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'sidebar-hide-when-covered': true,
+        'fullscreen-hot-edge': true,
+    }));
+    let covered = true;
+    sidebar._windowCoversPanel = () => covered;
+    sidebar._fullscreen = () => false;
+
+    const win = new FakeWindow('firefox');
+    wsm.get_workspace_by_index(0).adopt(win);
+    sidebar._syncMaximizeWatches();
+    sidebar._armBumpWatch();
+    assert.equal(sidebar._bumpWatched, true);
+
+    covered = false;
+    win.maximized_horizontally = false;
+    win._sigs.filter(h => h.sig === 'notify::maximized-horizontally').forEach(h => h.cb(win));
+    clock.advance(500);
+    assert.equal(sidebar._bumpWatched, false,
+        'the plain desktop must go back to hover reveal');
+});
+
+test('the maximize watch uses one owner per window, not `this`', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    const a = new FakeWindow('a');
+    const b = new FakeWindow('b');
+    sidebar._watchMaximize(a);
+    sidebar._watchMaximize(b);
+    const ownerA = sidebar._maximizeWatched.get(a);
+    const ownerB = sidebar._maximizeWatched.get(b);
+    assert.notEqual(ownerA, ownerB, 'sharing an owner would let one disconnect clear both');
+    assert.notEqual(ownerA, sidebar, 'the sidebar itself must never own window handlers');
+});
+
 test('with nothing covering the panel, hover still reveals as before', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings({ 'edge-trigger-delay': 0 }));

@@ -158,6 +158,7 @@ class MaximizeToWorkspace {
     disable() {
         this._sigSources.forEach(o => o.disconnectObject(this));
         this._sigSources.clear();
+        this._maximizeWatched?.clear();
         this._timers.splice(0).forEach(id => GLib.source_remove(id));
         this._moved.clear();
         this._moving.clear();
@@ -338,6 +339,7 @@ class StageSidebar {
         this._coverTimer = null;         // debounced hide-when-covered check
         this._deskTimer = null;          // waits for a desktop-icon press to end as a click
         this._wallpaperOwner = {};       // owns the stage's wallpaper-click handler
+        this._maximizeWatched = new Map(); // window → the owner tracking its maximize signals
         this._visible = false;
         this._hovered = false;
         this._hoveredIdx = -1;
@@ -687,6 +689,30 @@ class StageSidebar {
             this._killHideTimer();
             if (!this._visible) this._show();
         }
+    }
+
+    /** Track a window's maximized state, so entering or leaving maximize both
+     *  re-run the cover check (and with it the strike watch). */
+    _watchMaximize(win) {
+        if (!win || this._maximizeWatched.has(win)) return;
+        // Per-window owner, never `this`: one owner shared by every window would
+        // let any single disconnectObject take all the others down with it.
+        const owner = {};
+        this._maximizeWatched.set(win, owner);
+        const onState = () => this._scheduleCoverCheck();
+        win.connectObject('notify::maximized-horizontally', onState, owner);
+        win.connectObject('notify::maximized-vertically', onState, owner);
+        win.connectObject('unmanaged', () => {
+            this._maximizeWatched.delete(win);
+            win.disconnectObject(owner);
+        }, owner);
+    }
+
+    /** Windows that already existed are not covered by window-created. */
+    _syncMaximizeWatches() {
+        const wsm = global.workspace_manager;
+        for (let i = 0; i < wsm.get_n_workspaces(); i++)
+            wsm.get_workspace_by_index(i)?.list_windows().forEach(w => this._watchMaximize(w));
     }
 
     _scheduleCoverCheck() {
@@ -1182,6 +1208,13 @@ class StageSidebar {
         // uncover the sidebar's area; each schedules one debounced check.
         for (const sig of ['map', 'destroy', 'minimize', 'unminimize', 'size-change'])
             this._sig(global.window_manager, sig, () => this._scheduleCoverCheck());
+        // Maximizing does NOT emit size-change (the size is unchanged, only the
+        // state is), so without these two the sidebar would never learn that a
+        // maximized window now owns its area — and the strike watch would never
+        // be armed. Watch every window for a maximize/unmaximize transition.
+        this._sig(global.display, 'window-created', (_d, win) => this._watchMaximize(win));
+        this._sig(global.workspace_manager, 'active-workspace-changed', () => this._syncMaximizeWatches());
+        this._syncMaximizeWatches();
         this._sig(global.display, 'grab-op-end', () => this._scheduleCoverCheck());
         // Restacks follow every close, restore and new window, including the ones
         // the wm hooks above miss; the refresh re-checks stage membership (_reconcile).
