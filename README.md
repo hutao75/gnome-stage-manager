@@ -1,15 +1,26 @@
-# Stage Manager for Linux
+# Stage Manager for Linux (GNOME 51 fork)
 
-A macOS Stage Manager-like window management extension for GNOME Shell.
+A macOS Stage Manager–style window manager for GNOME Shell 51, with a cleaner,
+more macOS-like look than upstream.
 
-Group windows into stages: only one group is visible at a time, others appear as stacked thumbnail cards in a sidebar at the screen edge. Click a card to swap stages. Supports per-app mode, workspace mode, an alternate Arc carousel layout, bell-curve hover animations, and 3D perspective.
+**This fork's focus: put the window forward, not the container.** The original
+draws each stage as a dark frosted pill; this fork removes that plate entirely,
+so what you see is the window preview itself with a hairline edge and a soft
+shadow. The app icon row hangs off the thumbnail's bottom-left corner
+(macOS's badge placement), and hovering zooms only the thumbnail — the icons
+never shift under the pointer.
+
+Group windows into stages: only one group is on screen at a time, the rest wait
+as stacked thumbnail cards in a sidebar at the screen edge. Click a card to swap
+stages. Also supports per-app mode, workspace mode, the Arc carousel layout,
+bell-curve hover animations and 3D perspective — all inherited from upstream.
 
 > **This is a personal fork.** The original extension is
 > [Stage Manager](https://github.com/itsDigvijaysing/gnome-stage-manager) by
 > [Digvijaysing Rajput (itsDigvijaysing)](https://github.com/itsDigvijaysing)
 > and the other contributors listed in [AUTHORS.md](AUTHORS.md). All credit for
-> the original work is theirs. This fork only adapts the extension to GNOME
-> Shell 51 and adjusts some visual details — see
+> the original work is theirs. This fork targets GNOME Shell 51 and reworks
+> how the cards look — see
 > [What this fork changes](#what-this-fork-changes). It is not affiliated with,
 > nor endorsed by, the original author.
 
@@ -22,22 +33,35 @@ Group windows into stages: only one group is visible at a time, others appear as
 
 ## What this fork changes
 
-Relative to upstream 2.1.1:
+### Look and feel
 
-- **GNOME Shell 51 only** (`shell-version: ["51"]`). Targets the 51 API.
-- **No dark plate behind the cards.** The card, thumbnail-layer and hover-preview
-  backgrounds are transparent; only the hairline border and drop shadow remain.
-- **Cards and icons are fully opaque** (`CARD_REST_OPACITY` 190 → 255).
-- **Icon row** sits on the thumbnail's bottom-left corner (the corner tip lands
-  on the first icon's centre) instead of a centred row below it.
-- **New `icon-size` setting** (App Icon Size, 12–48 px) in
-  Preferences → Behavior → Sidebar Content.
-- **Hover animation moved to the thumbnail.** Focused cards used to scale and
-  tilt the whole card; now only the thumbnail scales, so the icon row stays put.
-- **Only a newly joined window fades in**, not every card on every focus change.
-- **Workspace headings removed** from All Windows mode.
-- Build fixes: `make pack` falls back to `bsdtar` when `zip` is absent;
-  `make test` works from paths containing non-ASCII characters.
+- **No dark plate behind the cards.** Card, thumbnail-layer and hover-preview
+  backgrounds are transparent; a hairline border and a soft drop shadow keep the
+  card readable without a slab behind the window.
+- **Fully opaque cards and icons** (`CARD_REST_OPACITY` 190 → 255). Windows no
+  longer look washed out at rest.
+- **Icon row on the thumbnail's bottom-left corner.** The thumbnail's bottom-left
+  tip lands on the centre of the first icon, and the row tiles to the right —
+  the row is no longer a centred strip below the preview.
+- **Adjustable icon size.** New *App Icon Size* setting (12–48 px) under
+  Preferences → Behavior → Sidebar Content. Applies live without a restart, and
+  greys out when *Show App Icons* is off.
+- **Hover only zooms the thumbnail.** The bell-curve scale and the 3D tilt moved
+  from the whole card onto the thumbnail, so the card frame and the icon row stay
+  perfectly still while the window preview responds.
+
+### Behaviour
+
+- **New windows fade in one at a time.** Only the card holding a window that just
+  joined animates; before, every refresh (which fires on each focus change)
+  replayed the entrance on all cards.
+- **No Workspace headings** in All Windows mode. The cards stand on their own.
+
+### Platform and build
+
+- **GNOME Shell 51 only** (`shell-version: ["51"]`), maintained against the 51 API.
+- `make pack` falls back to `bsdtar` when `zip` is not installed.
+- `make test` works from paths containing non-ASCII characters.
 
 ## What's New in 2.1.1
 
