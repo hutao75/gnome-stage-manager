@@ -40,6 +40,8 @@ const KEYBIND_NAME = 'toggle-sidebar';
 const SHOW_DESKTOP_KEYBIND = 'keybinding-show-desktop';
 // PressureBarrier caps what one pointer event may add to the pressure.
 const BUMP_STEP_CAP = 15;     // px
+// Upper bound on retained samples, so a long slow gesture cannot grow unbounded.
+const BUMP_MAX_SAMPLES = 64;
 // How close to the physical edge the pointer has to end up for a strike to count.
 const BUMP_EDGE_TOLERANCE = 12;
 const COVER_CHECK_MS = 120;   // a maximize or a drag ends in a burst of signals; check once
@@ -984,52 +986,76 @@ class StageSidebar {
      *  `px` is the pointer's logical x; the edge runs down the screen. */
     _bumpDetected(px) {
         const now = this._now_ms();
-        const window = this._settings.get_int('fullscreen-bump-timeout');
         const threshold = this._settings.get_int('fullscreen-bump-distance');
+        const minSpeed = this._settings.get_double('fullscreen-bump-speed');
+        // The window decides only how long a gesture stays "continuous": a pause
+        // longer than this starts a fresh one. It never caps how far the pointer
+        // may travel, so the distance and the window cannot contradict each other.
+        const window = this._settings.get_int('fullscreen-bump-timeout');
         const samples = this._bumpSamples ?? (this._bumpSamples = []);
 
+        // A gap this long means the pointer stopped: this is a new gesture.
         const prev = samples[samples.length - 1] ?? null;
+        if (prev && now - prev.t > window) samples.length = 0;
+
         samples.push({ x: px, t: now });
-        while (samples.length > 1 && now - samples[0].t > window) samples.shift();
+        while (samples.length > BUMP_MAX_SAMPLES) samples.shift();
+        if (samples.length < 2) return false;
 
-        if (!prev) return false;
-
-        // Movement since the previous event, measured into the edge:
-        // on the left edge that is -x, on the right edge +x.
+        // Direction into the edge: -x on the left edge, +x on the right one.
         const towards = this._POS === 'right' ? 1 : -1;
-        const delta = px - prev.x;
-        const distance = Math.max(0, delta * towards);
-        const along = Math.abs(delta);
 
-        // A jump large enough to clear the barrier is still subject to the
-        // speed gate below, so the elapsed time is measured from this sample's
-        // predecessor rather than dropping the history.
-        if (along > distance) return false;   // sliding along the edge, not into it
-
-        // Pressure is the sum of per-event movement into the edge, each capped
-        // at BUMP_STEP_CAP so one huge jump cannot fill the budget.
+        // Two independent measurements over the whole gesture:
+        //   travel — how far the pointer moved into the edge (what "distance" means)
+        //   along  — total movement regardless of direction (to spot a slide)
+        // Each step is capped for the speed figure only, so teleport-sized jumps
+        // from a warped pointer cannot inflate the velocity.
+        // Only a gesture that KEEPS heading into the edge counts. A pointer that
+        // wanders back and forth along the edge accumulates travel in both
+        // directions, so the run is reset whenever a step turns back.
+        // Track the current run into the edge together with when it started, so
+        // both its length and its speed describe that same run.
+        let travel = 0;
         let pressure = 0;
+        let runStart = samples[0].t;
+        let best = { travel: 0, pressure: 0, start: samples[0].t, end: samples[0].t };
         for (let i = 1; i < samples.length; i++) {
-            const step = (samples[i].x - samples[i - 1].x) * towards;
-            pressure += Math.min(BUMP_STEP_CAP, Math.max(0, step));
+            const into = (samples[i].x - samples[i - 1].x) * towards;
+            if (into > 0) {
+                travel += into;
+                pressure += Math.min(BUMP_STEP_CAP, into);
+                if (travel > best.travel)
+                    best = { travel, pressure, start: runStart, end: samples[i].t };
+            } else {
+                travel = 0;                       // turned back: the run restarts
+                pressure = 0;
+                runStart = samples[i].t;
+            }
         }
-        if (pressure < threshold) return false;
+        travel = best.travel;
 
-        // The strike has to actually reach the edge. Building pressure while
-        // still a screen-width away is not hitting anything, and it is what
-        // makes the sidebar pop when the pointer merely heads that way.
+        // A strike has to actually reach the edge; travel while still far away is
+        // the pointer merely heading that way.
         const edgeX = this._edgeCoord();
         const gap = this._POS === 'right' ? (edgeX - px) : (px - edgeX);
         if (gap > BUMP_EDGE_TOLERANCE) return false;
 
-        // Speed gate: the pressure had to build fast enough. Elapsed is at least
-        // one millisecond so a burst inside a single millisecond cannot divide by 0.
-        const elapsed = Math.max(1, now - samples[0].t);
-        const speed = pressure / elapsed;
-        if (speed < this._settings.get_double('fullscreen-bump-speed')) return false;
+        const elapsed = Math.max(1, best.end - best.start);
+        const speed = best.pressure / elapsed;
 
-        samples.length = 0;   // one strike, one reveal
-        return true;
+        if (travel >= threshold && speed >= minSpeed) {
+            samples.length = 0;   // one strike, one reveal
+            return true;
+        }
+
+        // Not a strike yet. If the gesture has gone slow, keep only its tail so a
+        // late acceleration can still count.
+        if (speed < minSpeed) {
+            const keep = samples.slice(-2);
+            samples.length = 0;
+            samples.push(...keep);
+        }
+        return false;
     }
 
     /** x of the physical screen edge the sidebar comes from. The workspace's
@@ -1046,20 +1072,24 @@ class StageSidebar {
         if (!this._strikeOnly() || !this._settings.get_boolean('fullscreen-hot-edge'))
             return;
         this._bumpSamples = [];
-        // connectObject(this) ties the handler to this object, so disable()
-        // drops it with every other handler on global.stage.
+        // Dedicated owner, never `this`: connectObject(this) shares one owner
+        // with every other stage handler this sidebar installs, and Clutter
+        // drops them all when any one is disconnected (see _wallpaperOwner for
+        // the same workaround). Owning it separately keeps the strike watch
+        // alive across unrelated teardowns, and lets disable() drop it alone.
+        this._bumpOwner ??= {};      // same pattern as _wallpaperOwner
         global.stage.connectObject('motion-event', (_a, ev) => {
             if (this._visible) return Clutter.EVENT_PROPAGATE;
             const [px] = ev.get_coords();
             if (this._bumpDetected(px)) this._revealFromEdge();
             return Clutter.EVENT_PROPAGATE;
-        }, this);
+        }, this._bumpOwner);
         this._bumpWatched = true;
     }
 
     _disarmBumpWatch() {
         if (this._bumpWatched) {
-            global.stage.disconnectObject(this);
+            global.stage.disconnectObject(this._bumpOwner);
             this._bumpWatched = false;
         }
         this._bumpSamples = [];
