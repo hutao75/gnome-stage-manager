@@ -1,5 +1,5 @@
 /**
- * Stage Manager — macOS-style window grouping sidebar for GNOME Shell (46+, ESM).
+ * Stage Manager — macOS-style window grouping sidebar for GNOME Shell (51, ESM).
  */
 
 import Meta from 'gi://Meta';
@@ -34,8 +34,8 @@ const PERSP_HEADROOM = 0.18;   // extra width to budget for a rotated card's pro
 // Clamp window shape so an extreme window (sliver, ultrawide) can't produce an absurd card.
 const THUMB_ASPECT_MIN = 0.7;
 const THUMB_ASPECT_MAX = 2.4;
-const CARD_REST_OPACITY = 190;    // resting card opacity
-const CARD_HOVER_OPACITY = 255;   // fully opaque at the centre of the bell curve
+const CARD_REST_OPACITY = 255;    // cards and their icons are fully opaque at rest
+const CARD_HOVER_OPACITY = 255;   // kept for the shared bell-curve maths
 const KEYBIND_NAME = 'toggle-sidebar';
 const SHOW_DESKTOP_KEYBIND = 'keybinding-show-desktop';
 const COVER_CHECK_MS = 120;   // a maximize or a drag ends in a burst of signals; check once
@@ -1099,6 +1099,9 @@ class StageSidebar {
         this._sig(this._settings, 'changed::show-app-icons', () => {
             if (this._visible) this._refresh();
         });
+        this._sig(this._settings, 'changed::icon-size', () => {
+            if (this._visible) this._refresh();
+        });
         this._sig(this._settings, 'changed::show-group-count', () => {
             if (this._visible) this._refresh();
         });
@@ -1793,6 +1796,7 @@ class StageSidebar {
             mode, this._scaleFactor, this._themeClass, this._PANEL_W, this._POS,
             this._BASE_SCALE, this._PERSP_ANGLE,
             this._settings.get_boolean('show-app-icons') ? 1 : 0,
+            this._settings.get_int('icon-size'),
             this._settings.get_boolean('show-group-count') ? 1 : 0,
         ];
 
@@ -1883,10 +1887,9 @@ class StageSidebar {
             total += wins.length;
             if (wins.length === 0) continue;
 
-            // Header only when at least one of this workspace's cards will fit,
-            // or an empty heading is left dangling at the cap.
+            // No per-workspace heading: the cards stand on their own here, and
+            // a heading for a workspace whose cards did not fit looked orphaned.
             if (shown >= MAX_GROUPS) continue;
-            this._addWorkspaceHeader(i);
 
             for (const win of wins) {
                 if (shown >= MAX_GROUPS) break;
@@ -1897,37 +1900,19 @@ class StageSidebar {
         this._addOverflowLabel(total - shown);
     }
 
-    /** Workspace heading in all-windows mode. Not pushed to `_cards` — it is a
-     *  label, not a hover/bell-curve target (same rule as the overflow label). */
-    _addWorkspaceHeader(wsIndex) {
-        const text = _('Workspace %d').replace('%d', `${wsIndex + 1}`);
-        if (this._box)
-            this._box.add_child(new St.Label({
-                text, reactive: false,
-                x_align: Clutter.ActorAlign.CENTER,
-                style_class: this._cls('stage-ws-header'),
-            }));
-    }
-
     /** A single-window card for all-windows mode. */
     _makeWindowCard(win) {
         const windows = [win];
         const card = this._wrapCard();
         const thumb = this._makeStackedThumb(windows);
-        card.add_child(thumb);
         card._thumb = thumb;
 
+        let apps = null;
         if (this._settings.get_boolean('show-app-icons')) {
             const app = Shell.WindowTracker.get_default().get_window_app(win);
-            if (app) {
-                const iconBox = new St.BoxLayout({
-                    x_align: Clutter.ActorAlign.CENTER,
-                    style: 'margin-top: 5px;',
-                });
-                iconBox.add_child(app.create_icon_texture(ICON_SIZE));
-                card.add_child(iconBox);
-            }
+            if (app) apps = [app];
         }
+        card.add_child(this._wrapThumb(thumb, apps));
 
         card.set_pivot_point(0.5, 0.5);
         const idx = this._cards.length;
@@ -1988,30 +1973,50 @@ class StageSidebar {
     _animateCardsEntrance() {
         const base = this._BASE_SCALE;
         const angle = this._PERSP_ANGLE * this._ROT_SIGN;
+        const seen = this._seenWindowSeqs ?? (this._seenWindowSeqs = new Set());
+        let freshIndex = 0;
 
-        for (let i = 0; i < this._cards.length; i++) {
-            const card = this._cards[i];
+        for (const card of this._cards) {
+            const thumb = card._thumb;
+            const keys = card._winKeys ?? [];
+            const isNew = keys.some(k => !seen.has(k));
 
-            // Start invisible, shifted down
+            // Settle the card first: a refresh happens on every focus change and
+            // must not replay the entrance on cards that were already there.
+            card.remove_all_transitions();
+            card.set_scale(base, base);
+            card.set_opacity(CARD_REST_OPACITY);
+            card.translation_y = 0;
+            if (thumb) {
+                thumb.remove_all_transitions();
+                thumb.set_scale(1, 1);
+                thumb.rotation_angle_y = this._VERTICAL ? angle : 0;
+                thumb.rotation_angle_x = this._VERTICAL ? 0 : angle;
+            }
+
+            if (!isNew) continue;
+            keys.forEach(k => seen.add(k));
+
+            // Only this card fades in — the new window, not the whole sidebar.
+            const delay = this._REDUCED_MOTION ? 0 : freshIndex++ * 32;
             card.set_opacity(0);
-            card.translation_y = 24;
-            card.set_scale(base * 0.82, base * 0.82);
-
-            // Perspective goes on the CARD, not the thumbnail — rotating only the
-            // child let content spill outside the card's pill background. A bottom
-            // strip tilts around X so the cards still lean into the screen.
-            if (this._VERTICAL) card.rotation_angle_y = angle;
-            else card.rotation_angle_x = angle;
-
+            card.translation_y = 12;
             card.ease({
                 opacity: CARD_REST_OPACITY,
                 translation_y: 0,
-                scale_x: base,
-                scale_y: base,
-                duration: this._animMs(220),
-                delay: this._REDUCED_MOTION ? 0 : i * 32,
+                duration: this._animMs(280),
+                delay,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
             });
+            if (thumb) {
+                thumb.set_scale(0.92, 0.92);
+                thumb.ease({
+                    scale_x: 1, scale_y: 1,
+                    duration: this._animMs(280),
+                    delay,
+                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                });
+            }
         }
     }
 
@@ -2031,6 +2036,47 @@ class StageSidebar {
         return card;
     }
 
+    /** Thumbnail with its app icons tiled along the bottom-left corner of the
+     *  window thumbnail, inside it — the macOS Stage Manager badge row.
+     *  Overlaying instead of stacking below keeps the card as tall as the
+     *  thumbnail itself, and the icons read as part of the window preview. */
+    _wrapThumb(thumb, apps) {
+        const body = new St.Widget({
+            reactive: false,
+            width: thumb.width, height: thumb.height,
+        });
+
+        thumb.set_position(0, 0);
+        thumb.set_pivot_point(0.5, 0.5);
+        body.add_child(thumb);
+
+        if (apps && apps.length > 0) {
+            const sf = this._scaleFactor;
+            const iconLogical = this._settings.get_int('icon-size');
+            const iconPx = Math.round(iconLogical * sf);
+            const spacing = Math.round(4 * sf);
+
+            // One flat row: the icons are tiled, never overlapping.
+            const iconBox = new St.BoxLayout({
+                x_align: Clutter.ActorAlign.START,
+                style: `spacing: ${spacing}px;`,
+            });
+            for (const app of apps)
+                iconBox.add_child(app.create_icon_texture(iconLogical));
+
+            // Anchored to the front layer, i.e. the window thumbnail the user
+            // reads as the card: back layers fan to the right and must not
+            // push the row. The thumbnail's bottom-left tip sits on the centre
+            // of the first icon, so the row hangs off that corner.
+            const front = thumb._frontLayer;
+            const fh = front ? front.height : thumb.height;
+            iconBox.set_position(-Math.round(iconPx / 2), fh - Math.round(iconPx / 2));
+            body.add_child(iconBox);
+        }
+
+        return body;
+    }
+
     /** Build a style_class string with the active theme variant appended. */
     _cls(...names) {
         if (this._themeClass)
@@ -2044,25 +2090,23 @@ class StageSidebar {
 
         const card = this._wrapCard();
         const thumb = this._makeStackedThumb(windows);
-        card.add_child(thumb);
         card._thumb = thumb;
 
+        let apps = null;
         if (this._settings.get_boolean('show-app-icons')) {
             const tracker = Shell.WindowTracker.get_default();
             const seenApps = new Set();
-            const iconBox = new St.BoxLayout({
-                x_align: Clutter.ActorAlign.CENTER,
-                style: 'margin-top: 5px; spacing: 4px;',
-            });
+            apps = [];
             for (const win of windows) {
                 const app = tracker.get_window_app(win);
                 if (app && !seenApps.has(app.get_id())) {
                     seenApps.add(app.get_id());
-                    iconBox.add_child(app.create_icon_texture(ICON_SIZE));
+                    apps.push(app);
                 }
             }
-            if (seenApps.size > 0) card.add_child(iconBox);
+            if (apps.length === 0) apps = null;
         }
+        card.add_child(this._wrapThumb(thumb, apps));
 
         // Scale pivot at center of card
         card.set_pivot_point(0.5, 0.5);
@@ -2086,23 +2130,20 @@ class StageSidebar {
         // by hit-testing, without trusting which card's own handler fired.
         card._group = group;
         const thumb = this._makeStackedThumb(windows);
-        card.add_child(thumb);
         card._thumb = thumb;
 
+        let apps = null;
         if (this._settings.get_boolean('show-app-icons') && group.apps.length > 0) {
             const seenApps = new Set();
-            const iconBox = new St.BoxLayout({
-                x_align: Clutter.ActorAlign.CENTER,
-                style: 'margin-top: 5px; spacing: 4px;',
-            });
+            apps = [];
             for (const a of group.apps) {
                 if (!seenApps.has(a.get_id())) {
                     seenApps.add(a.get_id());
-                    iconBox.add_child(a.create_icon_texture(ICON_SIZE));
+                    apps.push(a);
                 }
             }
-            card.add_child(iconBox);
         }
+        card.add_child(this._wrapThumb(thumb, apps));
 
         card.set_pivot_point(0.5, 0.5);
         const idx = this._cards.length;
@@ -2198,12 +2239,10 @@ class StageSidebar {
         // `size + (layers-1)·size·k ≤ budget` always has a solution.
         if (!this._VERTICAL) {
             // Bottom strip: the panel's thickness caps the HEIGHT, and width
-            // follows the aspect. The icon row sits below the thumb, so it comes
-            // out of the same budget.
-            const iconRow = this._settings.get_boolean('show-app-icons')
-                ? (ICON_SIZE + 5) * sf : 0;
+            // follows the aspect. The icons sit on the thumbnail, so they take
+            // no height out of this budget.
             const budgetH = (this._PANEL_W - CARD_MARGIN * sf) / perspective -
-                            2 * CARD_PAD_Y * sf - iconRow;
+                            2 * CARD_PAD_Y * sf;
             const kv = STACK_V / THUMB_W;
             const fittedH = budgetH / (1 + (layers - 1) * kv);
             const h = Math.round(Math.max(MIN_THUMB_W * sf / THUMB_ASPECT_MAX, fittedH));
@@ -2341,12 +2380,12 @@ class StageSidebar {
     /** Ease all cards back to resting state. Eases rather than snaps — snapping
      *  cancelled a card's own in-flight leave-event ease, causing a visible jump. */
     _resetAllCardScales() {
-        const base = this._BASE_SCALE;
         const angle = this._PERSP_ANGLE * this._ROT_SIGN;
         for (const card of this._cards) {
-            card.ease({
-                scale_x: base, scale_y: base,
-                opacity: CARD_REST_OPACITY,
+            card.opacity = CARD_REST_OPACITY;
+            if (!card._thumb) continue;
+            card._thumb.ease({
+                scale_x: 1, scale_y: 1,
                 ...this._rotProp(angle),
                 duration: this._animMs(150),
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
@@ -2359,19 +2398,22 @@ class StageSidebar {
     _applyBellCurve(hoveredIdx) {
         const base = this._BASE_SCALE;
         const angle = this._PERSP_ANGLE * this._ROT_SIGN;
+        // The card sits at `base`; the thumbnail carries the rest of the zoom, so
+        // a fully focused card reaches 1.0 while its icon row stays put.
+        const hoverScale = 1.0 / base;
 
         for (let i = 0; i < this._cards.length; i++) {
+            const card = this._cards[i];
+            if (!card._thumb) continue;
+
             const dist = Math.abs(i - hoveredIdx);
             const factor = _bellCurve(dist, BELL_SIGMA);
-            const s = base + (1.0 - base) * factor;
-            const op = Math.round(
-                CARD_REST_OPACITY + (CARD_HOVER_OPACITY - CARD_REST_OPACITY) * factor);
+            const s = 1.0 + (hoverScale - 1.0) * factor;
             // Perspective: hovered card goes flat, distant ones keep full angle.
             const rot = angle * (1.0 - factor);
 
-            this._cards[i].ease({
+            card._thumb.ease({
                 scale_x: s, scale_y: s,
-                opacity: op,
                 ...this._rotProp(rot),
                 duration: this._animMs(150),
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
@@ -2382,6 +2424,10 @@ class StageSidebar {
     // ── Card events ─────────────────────────────────────────────────────
 
     _wireCardEvents(card, thumb, windows, cardIdx) {
+        // Stable ids of what this card shows, so the entrance animation can tell
+        // a window that just joined from one that was already on screen.
+        card._winKeys = windows.map(w => w.get_stable_sequence());
+
         // Cards are the only reactive actors in the sidebar, so the wheel has to
         // be handled here — not just on the (non-reactive) scroll view.
         this._cardSig(card, 'scroll-event', (_actor, event) => this._onScrollEvent(event));
