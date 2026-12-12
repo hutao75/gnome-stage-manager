@@ -472,6 +472,66 @@ test('sliding along the edge never fires, however fast', () => {
     assert.equal(sidebar._bumpDetected(400), false, 'moving away from the edge is a bump only towards it');
 });
 
+test('hovering near the edge during fullscreen must not reveal the sidebar', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'edge-trigger-delay': 0,                 // instant hover, the worst case
+        'fullscreen-hot-edge': true,
+    }));
+    sidebar._build();
+    sidebar._fullscreen = () => true;
+    let revealed = 0;
+    sidebar._show = () => { revealed++; };
+    sidebar._revealFromEdge = StageSidebar.prototype._revealFromEdge.bind(sidebar);
+
+    // The hover strip is what used to pop the panel on proximity.
+    sidebar._edge.emit('enter-event');
+    clock.advance(500);
+    assert.equal(revealed, 0,
+        'fullscreen is strike-only: entering the edge strip must reveal nothing');
+});
+
+test('the hover strip is never shown during fullscreen, even with the hot edge on', () => {
+    const sidebar = edgeSidebar(0);
+    sidebar._settings = makeSettings({ 'fullscreen-hot-edge': true });
+    sidebar._fullscreen = () => true;
+    sidebar._syncEdge();
+    assert.equal(sidebar._edge.visible, false,
+        'a proximity strip would reveal on approach, defeating the strike gesture');
+});
+
+test('pressure built far from the edge never counts as a strike', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-speed': 0.1 }));
+    sidebar._scaleFactor = 1;
+    sidebar._bumpDetected = StageSidebar.prototype._bumpDetected.bind(sidebar);
+    sidebar._edgeCoord = () => 0;
+    // A fast flick that stops 200px short of the edge must not fire.
+    sidebar._bumpSamples = [];
+    let fired = false;
+    let x = 800;
+    for (let i = 0; i < 12; i++) {
+        if (sidebar._bumpDetected(x)) { fired = true; break; }
+        clock.advance(4); x -= 20;
+    }
+    assert.equal(fired, false, 'ending 560px from the edge is not a strike on it');
+});
+
+test('a fast flick that reaches the edge fires', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-speed': 0.1 }));
+    sidebar._scaleFactor = 1;
+    sidebar._edgeCoord = () => 0;
+    sidebar._bumpSamples = [];
+    let fired = false;
+    let x = 200;
+    for (let i = 0; i < 20; i++) {
+        if (sidebar._bumpDetected(x)) { fired = true; break; }
+        clock.advance(4); x -= 10;
+    }
+    assert.equal(fired, true, 'reaching the edge with speed must fire');
+});
+
 test('one huge jump cannot fill the pressure budget on its own', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-distance': 100 }));

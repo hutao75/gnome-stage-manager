@@ -40,6 +40,8 @@ const KEYBIND_NAME = 'toggle-sidebar';
 const SHOW_DESKTOP_KEYBIND = 'keybinding-show-desktop';
 // PressureBarrier caps what one pointer event may add to the pressure.
 const BUMP_STEP_CAP = 15;     // px
+// How close to the physical edge the pointer has to end up for a strike to count.
+const BUMP_EDGE_TOLERANCE = 12;
 const COVER_CHECK_MS = 120;   // a maximize or a drag ends in a burst of signals; check once
 const APP_DRAG_THRESHOLD = 18;    // logical px — past this, a press+release is a drag, not a click
 const APP_GHOST_SIZE = 96;        // logical px; the card thumbnail that follows the pointer
@@ -541,7 +543,9 @@ class StageSidebar {
         this._edge.set_position(edgeX, edgeY);
         Main.layoutManager.addChrome(this._edge, { trackFullscreen: false });
         this._sig(this._edge, 'enter-event', () => {
-            if (this._fullscreen_hidden()) return;
+            // Fullscreen never reveals on hover, not even with the hot edge on:
+            // that mode is a strike-only gesture, handled by _armBumpWatch().
+            if (this._fullscreen()) return;
             const delay = this._EDGE_DELAY_MS;
             if (delay <= 0) {
                 this._revealFromEdge();
@@ -552,7 +556,7 @@ class StageSidebar {
                 this._untrackTimer(this._edgeTimer); this._edgeTimer = null;
                 // Re-checked: the dwell is long enough for a window to have
                 // gone fullscreen since the pointer arrived.
-                if (!this._fullscreen_hidden()) this._revealFromEdge();
+                if (!this._fullscreen()) this._revealFromEdge();
                 return GLib.SOURCE_REMOVE;
             });
             this._timers.push(this._edgeTimer);
@@ -945,7 +949,10 @@ class StageSidebar {
      *  fullscreen) — otherwise it steals input along the screen edge. */
     _syncEdge() {
         if (!this._edge) return;
-        const wanted = !this._visible && !this._fullscreen_hidden();
+        // Never during fullscreen: the hover strip would reveal on proximity,
+        // which is exactly what the strike gesture has to rule out. The bump
+        // watches global motion instead, so no strip is needed.
+        const wanted = !this._visible && !this._fullscreen();
         if (wanted) this._edge.show();
         else this._edge.hide();
     }
@@ -1005,6 +1012,13 @@ class StageSidebar {
         }
         if (pressure < threshold) return false;
 
+        // The strike has to actually reach the edge. Building pressure while
+        // still a screen-width away is not hitting anything, and it is what
+        // makes the sidebar pop when the pointer merely heads that way.
+        const edgeX = this._edgeCoord();
+        const gap = this._POS === 'right' ? (edgeX - px) : (px - edgeX);
+        if (gap > BUMP_EDGE_TOLERANCE) return false;
+
         // Speed gate: the pressure had to build fast enough. Elapsed is at least
         // one millisecond so a burst inside a single millisecond cannot divide by 0.
         const elapsed = Math.max(1, now - samples[0].t);
@@ -1013,6 +1027,13 @@ class StageSidebar {
 
         samples.length = 0;   // one strike, one reveal
         return true;
+    }
+
+    /** x of the physical screen edge the sidebar comes from. The workspace's
+     *  left/right edge, not the panel's own inset position. */
+    _edgeCoord() {
+        const mon = _getMon();
+        return this._POS === 'right' ? mon.x + mon.width : mon.x;
     }
 
     /** While fullscreen with the hot edge on, watch the pointer and reveal on a
