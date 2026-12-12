@@ -103,7 +103,14 @@
         <key name="show-app-icons" type="b">
             <default>true</default>
             <summary>Show Application Icons</summary>
-            <description>Show application icons below window thumbnails in the sidebar.</description>
+            <description>Show the app icon row on each window thumbnail in the sidebar.</description>
+        </key>
+
+        <key name="icon-size" type="i">
+            <default>22</default>
+            <range min="12" max="48"/>
+            <summary>App Icon Size</summary>
+            <description>Size of the app icons in the sidebar, in logical pixels.</description>
         </key>
 
         <key name="sidebar-mode" type="s">

@@ -3,13 +3,7 @@
   "name": "Exposé (Tahoe)",
   "gettext-domain": "expose-tahoe",
   "settings-schema": "org.gnome.shell.extensions.expose-tahoe",
-  "shell-version": [
-    "46",
-    "47",
-    "48",
-    "49",
-    "50"
-  ],
+  "shell-version": ["51"],
   "uuid": "expose@gnome-tahoe",
   "version": 1,
   "version-name": "1.0.0"

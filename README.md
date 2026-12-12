@@ -4,11 +4,40 @@ A macOS Stage Manager-like window management extension for GNOME Shell.
 
 Group windows into stages: only one group is visible at a time, others appear as stacked thumbnail cards in a sidebar at the screen edge. Click a card to swap stages. Supports per-app mode, workspace mode, an alternate Arc carousel layout, bell-curve hover animations, and 3D perspective.
 
-- Demo: https://youtu.be/8fnFvYaxUMo
-- GNOME Extensions: https://extensions.gnome.org/extension/9528/stage-manager/
-- GitHub: https://github.com/itsDigvijaysing/gnome-stage-manager
+> **This is a personal fork.** The original extension is
+> [Stage Manager](https://github.com/itsDigvijaysing/gnome-stage-manager) by
+> [Digvijaysing Rajput (itsDigvijaysing)](https://github.com/itsDigvijaysing)
+> and the other contributors listed in [AUTHORS.md](AUTHORS.md). All credit for
+> the original work is theirs. This fork only adapts the extension to GNOME
+> Shell 51 and adjusts some visual details — see
+> [What this fork changes](#what-this-fork-changes). It is not affiliated with,
+> nor endorsed by, the original author.
+
+- Original project: [itsDigvijaysing/gnome-stage-manager](https://github.com/itsDigvijaysing/gnome-stage-manager)
+- Original demo: https://youtu.be/8fnFvYaxUMo
+- Upstream on GNOME Extensions: https://extensions.gnome.org/extension/9528/stage-manager/
+- License: GPL-3.0-or-later (see [LICENSE](LICENSE))
 
 ![Stage Manager Sidebar](assets/sidebar.png)
+
+## What this fork changes
+
+Relative to upstream 2.1.1:
+
+- **GNOME Shell 51 only** (`shell-version: ["51"]`). Targets the 51 API.
+- **No dark plate behind the cards.** The card, thumbnail-layer and hover-preview
+  backgrounds are transparent; only the hairline border and drop shadow remain.
+- **Cards and icons are fully opaque** (`CARD_REST_OPACITY` 190 → 255).
+- **Icon row** sits on the thumbnail's bottom-left corner (the corner tip lands
+  on the first icon's centre) instead of a centred row below it.
+- **New `icon-size` setting** (App Icon Size, 12–48 px) in
+  Preferences → Behavior → Sidebar Content.
+- **Hover animation moved to the thumbnail.** Focused cards used to scale and
+  tilt the whole card; now only the thumbnail scales, so the icon row stays put.
+- **Only a newly joined window fades in**, not every card on every focus change.
+- **Workspace headings removed** from All Windows mode.
+- Build fixes: `make pack` falls back to `bsdtar` when `zip` is absent;
+  `make test` works from paths containing non-ASCII characters.
 
 ## What's New in 2.1.1
 
@@ -58,7 +87,7 @@ Group windows into stages: only one group is visible at a time, others appear as
 
 ## Requirements
 
-- GNOME Shell 46 through 50 (Ubuntu 26.04 LTS supported)
+- GNOME Shell 51 (targets the 51 API)
 - Wayland or X11
 
 ## Installation

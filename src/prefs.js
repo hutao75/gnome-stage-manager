@@ -158,6 +158,10 @@ export default class StageManagerPreferences extends ExtensionPreferences {
         settings.bind('show-app-icons', iconSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
         contentGroup.add(iconSwitch);
 
+        const iconSizeRow = this._addSpinRow(contentGroup, settings, 'icon-size',
+            _('App Icon Size'), _('Pixels'), 12, 48, 2);
+        settings.bind('show-app-icons', iconSizeRow, 'sensitive', Gio.SettingsBindFlags.GET);
+
         const groupCountSwitch = new Adw.SwitchRow({
             title: _('Show Window Count Badge'),
             subtitle: _('Show number of windows on group thumbnails'),
