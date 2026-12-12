@@ -36,10 +36,19 @@ uninstall:
 pack:
 	@mkdir -p $(DIST_DIR)
 	@rm -f $(PACK_FILE)
-	@cd $(SRC_DIR) && zip -r ../$(PACK_FILE) . \
-		-x "__pycache__/*" "schemas/*.compiled" "*.compiled"
-	@# The zip is a binary distribution of GPL source, so it carries its licence.
-	@zip -q -j $(PACK_FILE) LICENSE
+	@rm -rf $(DIST_DIR)/stage && mkdir -p $(DIST_DIR)/stage
+	@cp -r $(SRC_DIR)/. $(DIST_DIR)/stage/
+	@cp LICENSE $(DIST_DIR)/stage/
+	@rm -rf $(DIST_DIR)/stage/__pycache__
+	@find $(DIST_DIR)/stage -name '*.compiled' -delete
+	@# `zip` is not part of every distro's base install; bsdtar writes a valid zip too.
+	@cd $(DIST_DIR)/stage && \
+		if command -v zip >/dev/null 2>&1; then \
+			zip -q -r ../$(UUID).shell-extension.zip .; \
+		else \
+			find . -type f | sed 's|^\./||' | bsdtar -a -cf ../$(UUID).shell-extension.zip -T -; \
+		fi
+	@rm -rf $(DIST_DIR)/stage
 	@echo "Extension packed: $(PACK_FILE)"
 
 # Clean build artifacts

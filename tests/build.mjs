@@ -8,8 +8,9 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = dirname(fileURLToPath(import.meta.url));
 const SRC = process.argv[2] ?? join(here, '..', 'src', 'extension.js');
 const OUT = join(here, 'ext-under-test.mjs');
 
