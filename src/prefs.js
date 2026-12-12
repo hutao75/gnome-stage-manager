@@ -258,12 +258,28 @@ export default class StageManagerPreferences extends ExtensionPreferences {
         sizeGroup.add(fullscreenSwitch);
         const bumpDistanceRow = this._addSpinRow(sizeGroup, settings, 'fullscreen-bump-distance',
             _('Edge Bump Distance'),
-            _('Pixels the pointer must travel towards the edge'), 20, 400, 10);
+            _('Pixels the pointer must push into the edge; only movement towards the edge counts'),
+            20, 400, 10);
         const bumpTimeoutRow = this._addSpinRow(sizeGroup, settings, 'fullscreen-bump-timeout',
             _('Edge Bump Reaction Window'),
-            _('Time allowed to cover that distance (ms); raise it for a trackpad'), 50, 2000, 50);
-        settings.bind('fullscreen-hot-edge', bumpDistanceRow, 'sensitive', Gio.SettingsBindFlags.GET);
-        settings.bind('fullscreen-hot-edge', bumpTimeoutRow, 'sensitive', Gio.SettingsBindFlags.GET);
+            _('How long the push stays relevant (ms); raise it for a trackpad'), 50, 2000, 50);
+
+        const bumpSpeedRow = new Adw.ActionRow({
+            title: _('Edge Bump Speed'),
+            subtitle: _('Minimum px/ms. A slow shove towards the edge is ignored; a flick is not.'),
+        });
+        const speedAdj = new Gtk.Adjustment({
+            lower: 0.05, upper: 5.0, step_increment: 0.05, page_increment: 0.5,
+        });
+        const speedSpin = new Gtk.SpinButton({
+            adjustment: speedAdj, digits: 2, valign: Gtk.Align.CENTER,
+        });
+        settings.bind('fullscreen-bump-speed', speedSpin, 'value', Gio.SettingsBindFlags.DEFAULT);
+        bumpSpeedRow.add_suffix(speedSpin);
+        sizeGroup.add(bumpSpeedRow);
+
+        for (const row of [bumpDistanceRow, bumpSpeedRow, bumpTimeoutRow])
+            settings.bind('fullscreen-hot-edge', row, 'sensitive', Gio.SettingsBindFlags.GET);
 
         // Stack Layout — position only applies to the Stack layout; the card
         // list itself stays a vertical column either way (see CLAUDE.md on

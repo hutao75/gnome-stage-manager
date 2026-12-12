@@ -103,14 +103,21 @@
             <default>120</default>
             <range min="20" max="400"/>
             <summary>Edge Bump Distance</summary>
-            <description>How far in pixels the pointer must travel towards the edge during a fullscreen reveal. Smaller values make the trigger easier to hit.</description>
+            <description>Pressure the pointer has to build against the screen edge during a fullscreen reveal, in pixels. Only movement into the edge counts, and a single pointer event adds at most 15 px. Smaller values make the trigger easier to hit.</description>
+        </key>
+
+        <key name="fullscreen-bump-speed" type="d">
+            <default>0.5</default>
+            <range min="0.05" max="5.0"/>
+            <summary>Edge Bump Speed</summary>
+            <description>Minimum average speed in pixels per millisecond at which the bump pressure has to build. This is what turns a slow shove into a rejection: a flick at or above this speed reveals the sidebar, a leisurely push towards the edge does not.</description>
         </key>
 
         <key name="fullscreen-bump-timeout" type="i">
             <default>350</default>
             <range min="50" max="2000"/>
             <summary>Edge Bump Reaction Window</summary>
-            <description>Time in milliseconds within which the pointer must cover the bump distance. Smaller values require a faster flick. Raise it for a trackpad, lower it for a mouse.</description>
+            <description>How long in milliseconds a pressurised gesture stays relevant. Movement older than this is discarded and the pressure starts over, so the speed above is measured over this window at most.</description>
         </key>
 
         <key name="edge-trigger-delay" type="i">

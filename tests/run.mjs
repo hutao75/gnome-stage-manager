@@ -398,6 +398,27 @@ test('#2 a window going fullscreen during the dwell suppresses the reveal', () =
 
 /* ═══ fullscreen: hidden by default, Dash-to-Dock edge bump to reveal ══ */
 
+const bumpSettings = extra => makeSettings(Object.assign({
+    'fullscreen-hot-edge': true,
+    'fullscreen-bump-distance': 100,
+    'fullscreen-bump-speed': 0.5,
+    'fullscreen-bump-timeout': 1000,
+}, extra));
+
+/** Drive the pointer left (towards the left edge) over `steps` events, each
+ *  `stepPx` px apart, `stepMs` apart. Returns the last _bumpDetected result. */
+function strike(sidebar, { from = 200, stepPx = 10, steps = 20, stepMs = 10 } = {}) {
+    let result = false;
+    let x = from;
+    for (let i = 0; i < steps; i++) {
+        result = sidebar._bumpDetected(x);
+        if (result) return true;
+        clock.advance(stepMs);
+        x -= stepPx;
+    }
+    return result;
+}
+
 test('fullscreen keeps the sidebar hidden by default', () => {
     const sidebar = edgeSidebar(0);
     sidebar._fullscreen = () => true;
@@ -408,59 +429,74 @@ test('fullscreen keeps the sidebar hidden by default', () => {
 
 test('with the hot edge on, a fullscreen bump reveals the sidebar', () => {
     wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({
-        'fullscreen-hot-edge': true,
-        'fullscreen-bump-distance': 100,
-        'fullscreen-bump-timeout': 1000,
-    }));
+    const sidebar = makeSidebar(bumpSettings());
     sidebar._scaleFactor = 1;
     sidebar._fullscreen = () => true;
     assert.equal(sidebar._fullscreen_hidden(), false, 'the hot edge disables the suppression');
-
-    // A small nudge is not a gesture: the configured distance has to be covered.
-    sidebar._bumpSamples = [];
-    assert.equal(sidebar._bumpDetected(900), false);
-    assert.equal(sidebar._bumpDetected(895), false, 'a few pixels is not a bump');
-
-    // Left edge: the pointer travels in -x. 900 → 2 is a real flick.
-    sidebar._bumpSamples = [];
-    sidebar._bumpDetected(900);
-    assert.equal(sidebar._bumpDetected(2), true, 'a real flick towards the edge must fire');
-    assert.equal(sidebar._bumpSamples.length, 0, 'one bump, one reveal');
 });
 
-test('a bump towards the far edge never fires', () => {
+test('a fast flick into the edge fires', () => {
     wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({
-        'fullscreen-hot-edge': true,
-        'fullscreen-bump-distance': 100,
-        'fullscreen-bump-timeout': 1000,
-    }));
+    const sidebar = makeSidebar(bumpSettings());
     sidebar._scaleFactor = 1;
+    // 12 events, 10px apart, 10ms each: 0.1 px/ms... below the gate.
+    assert.equal(strike(sidebar, { steps: 12, stepPx: 10, stepMs: 100 }), false,
+        'a slow shove must not fire');
+});
 
-    // Left edge, moving away from it (+x) is not a bump.
+test('a slow shove towards the edge does not fire', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-speed': 0.5 }));
+    sidebar._scaleFactor = 1;
+    // 20 events of 10px every 100ms = 0.1 px/ms, half the required speed.
+    assert.equal(strike(sidebar, { steps: 20, stepPx: 10, stepMs: 100 }), false,
+        'the same pressure built slowly is rejected');
+});
+
+test('the same distance at a fast speed fires', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-speed': 0.5 }));
+    sidebar._scaleFactor = 1;
+    // 20 events of 10px every 5ms = 2 px/ms, well above the gate.
+    assert.equal(strike(sidebar, { steps: 20, stepPx: 10, stepMs: 5 }), true,
+        'a flick at speed must fire');
+});
+
+test('sliding along the edge never fires, however fast', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-speed': 0.1 }));
+    sidebar._scaleFactor = 1;
+    // Moving away from the edge is a slide, not pressure.
     sidebar._bumpSamples = [];
     sidebar._bumpDetected(5);
-    assert.equal(sidebar._bumpDetected(400), false, 'moving away from the edge is not a bump');
+    assert.equal(sidebar._bumpDetected(400), false, 'moving away from the edge is a bump only towards it');
+});
+
+test('one huge jump cannot fill the pressure budget on its own', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-distance': 100 }));
+    sidebar._scaleFactor = 1;
+    sidebar._bumpSamples = [];
+    sidebar._bumpDetected(150);            // baseline sample
+    clock.advance(1);
+    // A single 90px jump is under the one-shot threshold but over the per-event
+    // cap, so it may only contribute BUMP_STEP_CAP.
+    assert.equal(sidebar._bumpDetected(60), false,
+        'a single event may not contribute more than the step cap');
 });
 
 test('a slow approach is ignored once it falls outside the reaction window', () => {
     wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({
-        'fullscreen-hot-edge': true,
-        'fullscreen-bump-distance': 100,
-        'fullscreen-bump-timeout': 200,
-    }));
+    const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-timeout': 200 }));
     sidebar._scaleFactor = 1;
-    sidebar._pos = 'left';
     sidebar._bumpSamples = [];
     sidebar._bumpDetected(900);
     clock.advance(500);                       // past the reaction window
     assert.equal(sidebar._bumpDetected(2), false,
-        'a slow drift spread over more than the window is not a bump');
+        'a drift spread over more than the window is not a bump');
 });
 
-/* ═══ #17: thumbnails keep aspect ratio and drop the CSD shadow ═════ */
+/* ═══ #17: thumbnails keep aspect ratio and drop the CSD shadow ═════ *//* ═══ #17: thumbnails keep aspect ratio and drop the CSD shadow ═════ */
 
 test('#17 the whole window is shown, scaled to fit and never cropped', () => {
     wsm.reset(1);

@@ -546,6 +546,7 @@ const DEFAULTS = {
     'icon-size': 22,
     'fullscreen-hot-edge': false,
     'fullscreen-bump-distance': 120,
+    'fullscreen-bump-speed': 0.5,
     'fullscreen-bump-timeout': 350,
     'sidebar-mode': 'groups',
     'card-base-scale': 70,
@@ -587,6 +588,7 @@ export function makeSettings(overrides = {}) {
     return {
         get_boolean: k => values[k],
         get_int: k => values[k],
+        get_double: k => values[k],
         get_string: k => values[k],
         get_strv: k => values[k],
         set: (k, v) => { values[k] = v; em.emit(`changed::${k}`); },

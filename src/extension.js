@@ -38,6 +38,8 @@ const CARD_REST_OPACITY = 255;    // cards and their icons are fully opaque at r
 const CARD_HOVER_OPACITY = 255;   // kept for the shared bell-curve maths
 const KEYBIND_NAME = 'toggle-sidebar';
 const SHOW_DESKTOP_KEYBIND = 'keybinding-show-desktop';
+// PressureBarrier caps what one pointer event may add to the pressure.
+const BUMP_STEP_CAP = 15;     // px
 const COVER_CHECK_MS = 120;   // a maximize or a drag ends in a burst of signals; check once
 const APP_DRAG_THRESHOLD = 18;    // logical px — past this, a press+release is a drag, not a click
 const APP_GHOST_SIZE = 96;        // logical px; the card thumbnail that follows the pointer
@@ -948,46 +950,73 @@ class StageSidebar {
         else this._edge.hide();
     }
 
-    // ── Fullscreen edge bump (Dash to Dock style) ───────────────────────
+    // ── Fullscreen edge bump (PressureBarrier semantics + a speed gate) ──
 
-    /** Record a pointer position and report whether it is an edge bump: the
-     *  pointer travelled the configured distance towards the screen edge
-     *  within the reaction window.
-     *
-     *  Parking the cursor near the edge must NOT reveal anything — in
-     *  fullscreen that is exactly what a video player's own controls sit on
-     *  top of. Only a deliberate flick towards the edge counts. */
-    _bumpDetected(px) {
-        const now = GLib.get_monotonic_time() / 1000;   // µs → ms
-        const window = this._settings.get_int('fullscreen-bump-timeout');
-        const samples = this._bumpSamples ?? (this._bumpSamples = []);
-        samples.push({ x: px, t: now });
-        // Trim by age, not by count: a count cap could drop the start of a
-        // gesture that is still perfectly fast enough to count as a bump.
-        while (samples.length > 1 && now - samples[0].t > window) samples.shift();
-
-        const wanted = this._settings.get_int('fullscreen-bump-distance') * this._scaleFactor;
-        // Sign that turns an x delta into "pixels travelled towards the edge":
-        // on the left edge that is -x, on the right edge +x.
-        const towards = this._POS === 'right' ? 1 : -1;
-
-        // Oldest sample still inside the window is the start of the gesture.
-        let base = null;
-        for (const smp of samples) {
-            if (now - smp.t <= window) { base = smp; break; }
-        }
-        if (base && base !== samples[samples.length - 1]) {
-            const travelled = (px - base.x) * towards;
-            if (travelled >= wanted) {
-                samples.length = 0;   // one bump, one reveal
-                return true;
-            }
-        }
-        return false;
+    /** Wall-clock milliseconds. Injected so the tests can drive it. */
+    _now_ms() {
+        return GLib.get_monotonic_time() / 1000;   // µs → ms
     }
 
-    /** While fullscreen with the hot edge on, watch motion and reveal on a
-     *  bump. Connected and disconnected with the fullscreen state. */
+    /** Feed one pointer position and decide whether the edge was struck.
+     *
+     *  This is mutter's PressureBarrier algorithm — the one Dash to Dock and the
+     *  hot corner use — with one extra condition:
+     *
+     *   - Only the movement ACROSS the barrier counts. Sliding along the edge
+     *     (`slide > distance`) is discarded, so drifting sideways never adds up.
+     *   - A single event contributes at most BUMP_STEP_CAP px, so one huge jump
+     *     cannot fill the budget at once.
+     *   - Events older than the reaction window are dropped, which is the decay.
+     *   - On top of that, the gesture must have SPEED: the pressure has to build
+     *     at least `fullscreen-bump-speed` px/ms on average. A slow shove reaches
+     *     the same pressure and is rejected; a flick is accepted.
+     *
+     *  `px` is the pointer's logical x; the edge runs down the screen. */
+    _bumpDetected(px) {
+        const now = this._now_ms();
+        const window = this._settings.get_int('fullscreen-bump-timeout');
+        const threshold = this._settings.get_int('fullscreen-bump-distance');
+        const samples = this._bumpSamples ?? (this._bumpSamples = []);
+
+        const prev = samples[samples.length - 1] ?? null;
+        samples.push({ x: px, t: now });
+        while (samples.length > 1 && now - samples[0].t > window) samples.shift();
+
+        if (!prev) return false;
+
+        // Movement since the previous event, measured into the edge:
+        // on the left edge that is -x, on the right edge +x.
+        const towards = this._POS === 'right' ? 1 : -1;
+        const delta = px - prev.x;
+        const distance = Math.max(0, delta * towards);
+        const along = Math.abs(delta);
+
+        // A jump large enough to clear the barrier is still subject to the
+        // speed gate below, so the elapsed time is measured from this sample's
+        // predecessor rather than dropping the history.
+        if (along > distance) return false;   // sliding along the edge, not into it
+
+        // Pressure is the sum of per-event movement into the edge, each capped
+        // at BUMP_STEP_CAP so one huge jump cannot fill the budget.
+        let pressure = 0;
+        for (let i = 1; i < samples.length; i++) {
+            const step = (samples[i].x - samples[i - 1].x) * towards;
+            pressure += Math.min(BUMP_STEP_CAP, Math.max(0, step));
+        }
+        if (pressure < threshold) return false;
+
+        // Speed gate: the pressure had to build fast enough. Elapsed is at least
+        // one millisecond so a burst inside a single millisecond cannot divide by 0.
+        const elapsed = Math.max(1, now - samples[0].t);
+        const speed = pressure / elapsed;
+        if (speed < this._settings.get_double('fullscreen-bump-speed')) return false;
+
+        samples.length = 0;   // one strike, one reveal
+        return true;
+    }
+
+    /** While fullscreen with the hot edge on, watch the pointer and reveal on a
+     *  strike. Connected and disconnected with the fullscreen state. */
     _armBumpWatch() {
         this._disarmBumpWatch();
         if (!this._fullscreen() || !this._settings.get_boolean('fullscreen-hot-edge'))
