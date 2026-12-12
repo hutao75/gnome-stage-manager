@@ -500,6 +500,55 @@ test('the hover strip is never shown during fullscreen, even with the hot edge o
         'a proximity strip would reveal on approach, defeating the strike gesture');
 });
 
+test('a maximized window over the sidebar makes the reveal strike-only too', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'sidebar-hide-when-covered': true,
+        'sidebar-reserve-space': false,
+        'fullscreen-hot-edge': true,
+        'edge-trigger-delay': 0,
+    }));
+    sidebar._build();
+    sidebar._fullscreen = () => false;
+    sidebar._windowCoversPanel = () => true;      // a maximized window owns the screen
+    let revealed = 0;
+    sidebar._show = () => { revealed++; };
+    sidebar._revealFromEdge = StageSidebar.prototype._revealFromEdge.bind(sidebar);
+
+    assert.equal(sidebar._strikeOnly(), true, 'a covering window is a strike-only context');
+
+    // Hovering the strip must not pop the sidebar over a maximized window.
+    sidebar._edge.emit('enter-event');
+    clock.advance(500);
+    assert.equal(revealed, 0, 'proximity must not reveal over a maximized window');
+});
+
+test('the hover strip is hidden while a maximized window covers the sidebar', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'sidebar-hide-when-covered': true }));
+    sidebar._build();
+    sidebar._fullscreen = () => false;
+    sidebar._windowCoversPanel = () => true;
+    sidebar._syncEdge();
+    assert.equal(sidebar._edge.visible, false,
+        'no proximity strip while a window owns the screen');
+});
+
+test('with nothing covering the panel, hover still reveals as before', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'edge-trigger-delay': 0 }));
+    sidebar._build();
+    sidebar._fullscreen = () => false;
+    sidebar._windowCoversPanel = () => false;
+    let revealed = 0;
+    sidebar._show = () => { revealed++; };
+    sidebar._revealFromEdge = StageSidebar.prototype._revealFromEdge.bind(sidebar);
+
+    assert.equal(sidebar._strikeOnly(), false, 'plain desktop is not strike-only');
+    sidebar._edge.emit('enter-event');
+    assert.equal(revealed, 1, 'normal hover reveal must be unchanged');
+});
+
 test('pressure built far from the edge never counts as a strike', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(bumpSettings({ 'fullscreen-bump-speed': 0.1 }));

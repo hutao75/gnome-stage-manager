@@ -543,9 +543,9 @@ class StageSidebar {
         this._edge.set_position(edgeX, edgeY);
         Main.layoutManager.addChrome(this._edge, { trackFullscreen: false });
         this._sig(this._edge, 'enter-event', () => {
-            // Fullscreen never reveals on hover, not even with the hot edge on:
-            // that mode is a strike-only gesture, handled by _armBumpWatch().
-            if (this._fullscreen()) return;
+            // Fullscreen and covered-by-a-maximized-window are strike-only: the
+            // hover strip must not reveal there, only _armBumpWatch() may.
+            if (this._strikeOnly()) return;
             const delay = this._EDGE_DELAY_MS;
             if (delay <= 0) {
                 this._revealFromEdge();
@@ -556,7 +556,7 @@ class StageSidebar {
                 this._untrackTimer(this._edgeTimer); this._edgeTimer = null;
                 // Re-checked: the dwell is long enough for a window to have
                 // gone fullscreen since the pointer arrived.
-                if (!this._fullscreen()) this._revealFromEdge();
+                if (!this._strikeOnly()) this._revealFromEdge();
                 return GLib.SOURCE_REMOVE;
             });
             this._timers.push(this._edgeTimer);
@@ -674,6 +674,9 @@ class StageSidebar {
     /** hide-when-covered: step aside while a window sits under the sidebar and
      *  come back once the area clears. Auto-hide users already get hover. */
     _syncCovered() {
+        // A window maximizing or moving over the sidebar just changed whether
+        // this is a strike-only context, so the strike watch follows it.
+        this._armBumpWatch();
         if (!this._panel || this._fullscreen()) return;
         if (this._settings.get_boolean('sidebar-auto-hide')) return;
         if (this._effectiveAutoHide()) {
@@ -949,10 +952,10 @@ class StageSidebar {
      *  fullscreen) — otherwise it steals input along the screen edge. */
     _syncEdge() {
         if (!this._edge) return;
-        // Never during fullscreen: the hover strip would reveal on proximity,
-        // which is exactly what the strike gesture has to rule out. The bump
-        // watches global motion instead, so no strip is needed.
-        const wanted = !this._visible && !this._fullscreen();
+        // Never while a window owns the screen (fullscreen or maximized): the
+        // hover strip would reveal on proximity, which is exactly what the
+        // strike gesture has to rule out. The bump watches global motion instead.
+        const wanted = !this._visible && !this._strikeOnly();
         if (wanted) this._edge.show();
         else this._edge.hide();
     }
@@ -1040,7 +1043,7 @@ class StageSidebar {
      *  strike. Connected and disconnected with the fullscreen state. */
     _armBumpWatch() {
         this._disarmBumpWatch();
-        if (!this._fullscreen() || !this._settings.get_boolean('fullscreen-hot-edge'))
+        if (!this._strikeOnly() || !this._settings.get_boolean('fullscreen-hot-edge'))
             return;
         this._bumpSamples = [];
         // connectObject(this) ties the handler to this object, so disable()
@@ -1711,6 +1714,21 @@ class StageSidebar {
     _fullscreen_hidden() {
         if (!this._fullscreen()) return false;
         return !this._settings.get_boolean('fullscreen-hot-edge');
+    }
+
+    /** True when a window (fullscreen or maximized) owns the screen and the
+     *  sidebar must only come back on a deliberate strike, never on proximity.
+     *  `_strikeOnly()` is what the hover path checks. */
+    _strikeOnly() {
+        return this._fullscreen() || this._coveredByWindow();
+    }
+
+    /** Is a visible window sitting over the sidebar's area right now (the
+     *  maximized-window case)? See _windowCoversPanel(). */
+    _coveredByWindow() {
+        return this._settings.get_boolean('sidebar-hide-when-covered') &&
+               !this._settings.get_boolean('sidebar-reserve-space') &&
+               this._windowCoversPanel();
     }
 
     _onFullscreen() {
