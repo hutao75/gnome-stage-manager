@@ -29,23 +29,30 @@ bell-curve hover animations and 3D perspective — all inherited from upstream.
 - Upstream on GNOME Extensions: https://extensions.gnome.org/extension/9528/stage-manager/
 - License: GPL-3.0-or-later (see [LICENSE](LICENSE))
 
-![Stage Manager Sidebar](assets/sidebar.png)
+![Stage Manager in this fork](assets/fork-sidebar.png)
+
+*No dark plates — just the window previews, with their app icons hanging off the
+bottom-left corner.*
 
 ## What this fork changes
 
+Everything below is on top of upstream 2.1.1. The fork exists to make the
+sidebar read like macOS Stage Manager rather than a floating panel, and to make
+it usable under GNOME Shell 51.
+
 ### Look and feel
 
-- **No dark plate behind the cards.** Card, thumbnail-layer and hover-preview
-  backgrounds are transparent; a hairline border and a soft drop shadow keep the
-  card readable without a slab behind the window.
-- **Fully opaque cards and icons** (`CARD_REST_OPACITY` 190 → 255). Windows no
-  longer look washed out at rest.
-- **Icon row on the thumbnail's bottom-left corner.** The thumbnail's bottom-left
-  tip lands on the centre of the first icon, and the row tiles to the right —
-  the row is no longer a centred strip below the preview.
-- **Adjustable icon size.** New *App Icon Size* setting (12–48 px) under
-  Preferences → Behavior → Sidebar Content. Applies live without a restart, and
-  greys out when *Show App Icons* is off.
+- **No dark plate behind the cards.** The card, thumbnail-layer and hover-preview
+  backgrounds are transparent. A hairline border and a soft drop shadow keep each
+  card readable, but there is no slab behind the window any more.
+- **Fully opaque cards and icons.** `CARD_REST_OPACITY` went from 190 to 255, so
+  windows no longer look washed out at rest.
+- **App icon row on the thumbnail's bottom-left corner.** The thumbnail's
+  bottom-left tip lands on the centre of the first icon and the row tiles to the
+  right, instead of a centred strip below the preview.
+- **Adjustable icon size** — a new *App Icon Size* setting (12–48 px) under
+  Preferences → Behavior → Sidebar Content. It applies live, without a restart,
+  and greys out when *Show App Icons* is off.
 - **Hover only zooms the thumbnail.** The bell-curve scale and the 3D tilt moved
   from the whole card onto the thumbnail, so the card frame and the icon row stay
   perfectly still while the window preview responds.
@@ -53,15 +60,79 @@ bell-curve hover animations and 3D perspective — all inherited from upstream.
 ### Behaviour
 
 - **New windows fade in one at a time.** Only the card holding a window that just
-  joined animates; before, every refresh (which fires on each focus change)
-  replayed the entrance on all cards.
+  joined animates. Before, every refresh — which fires on each focus change —
+  replayed the entrance animation on every card.
 - **No Workspace headings** in All Windows mode. The cards stand on their own.
+- **Strike-to-reveal in fullscreen and with maximized windows.** Normally the
+  sidebar hides whenever a window owns the screen. Turn on *Reveal in Fullscreen
+  on Edge Bump* and it comes back only when you actually flick the pointer into
+  the screen edge, Dash to Dock style — not when you merely move near it. Three
+  settings control it: bump distance, minimum speed and reaction window. A slow
+  shove, a stationary pointer and sideways drift along the edge are all rejected.
 
-### Platform and build
+### Platform
 
 - **GNOME Shell 51 only** (`shell-version: ["51"]`), maintained against the 51 API.
+
+### Configuration is translated
+
+- **Simplified Chinese localization** of the whole preferences UI and the schema
+  summaries, in `po/zh_CN.po` (222 strings).
+- `make build` now compiles `po/*.po` into `src/locale/<lang>/LC_MESSAGES/`.
+  This matters: GNOME's `ExtensionBase.initTranslations()` only looks in
+  `<extension>/locale`, and neither `install` nor `pack` shipped that directory
+  before — so translations could never load, even with a `.po` present.
+
+### Build and test
+
 - `make pack` falls back to `bsdtar` when `zip` is not installed.
-- `make test` works from paths containing non-ASCII characters.
+- `make test` works from paths containing non-ASCII characters (the test harness
+  used `import.meta.url`'s percent-encoded path).
+
+## Known issues
+
+These are the rough edges found while building and using the fork. They are
+**not fixed**.
+
+- **Maximized windows are the fragile case — still not reliably fixed.** Fullscreen is tracked by mutter's
+  `in-fullscreen-changed` signal, which always fires. Maximizing does not emit
+  `size-change` (the geometry is unchanged, only the state is), so the fork has
+  to watch `notify::maximized-horizontally` / `-vertically` per window instead.
+  That wiring has been rebuilt twice already; it works in the GNOME overview but
+  has not been confirmed reliable for every maximize path (for example,
+  maximizing right after a workspace switch). Treat the maximize case as
+  **experimental**.
+- **JS changes need a shell restart.** GNOME 51 imports `extension.js` once per
+  process (`await import(...)`, with the comment *"Extensions can only be
+  imported once"*) and hard-codes `ReloadExtension` to `NOT_SUPPORTED`. Disabling
+  and re-enabling the extension does **not** pick up code changes — only
+  `stylesheet.css` reloads. Log out and back in on Wayland. The same applies to
+  a newly installed extension's UUID, which is only discovered at startup.
+- **The strike gesture is hard to tune.** The distance and the speed threshold
+  interact: a very low reaction window paired with a large distance made the
+  gesture physically unreachable. The window now only defines when a gesture
+  counts as "still continuous", but the three sliders still need some
+  experimentation to feel right.
+- **Icon row placement is hard-coded** to the thumbnail's bottom-left corner.
+  Right-edge and bottom-strip panel positions are not specially handled, so the
+  row keeps the same corner there rather than mirroring.
+- **`expose/` is a separate, unbuilt experiment.** The `expose/` directory in
+  this repository is an Exposé-style overview extension that the Makefile does
+  not build or install. Its `shell-version` was bumped to 51 for consistency but
+  it has not been tested.
+
+## Testing
+
+```bash
+make build     # compile schemas + translations
+make test      # 242 offline logic tests, needs node
+make install   # copy into ~/.local/share/gnome-shell/extensions
+make pack      # build a zip for extensions.gnome.org
+```
+
+The test suite covers the group state machine, workspace bookkeeping and the
+show/hide state without needing a running shell. Anything that needs real
+Clutter — actor layout, hit-testing, window clones — still needs a manual pass.
 
 ## What's New in 2.1.1
 
