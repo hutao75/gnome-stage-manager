@@ -14,8 +14,25 @@ all: build
 schemas:
 	glib-compile-schemas $(SCHEMAS_DIR)
 
-# Build the extension (compile schemas)
-build: schemas
+# Build the extension (compile schemas and translations)
+build: schemas po
+
+# Compile every po/<lang>.po into a .mo under $(LINGUAS_DIR)/<lang>/LC_MESSAGES/.
+# GNOME's ExtensionBase.initTranslations() only looks in <extension>/locale,
+# so the compiled catalogues have to travel with the extension.
+LINGUAS_DIR = $(SRC_DIR)/locale
+PO_FILES = $(wildcard po/*.po)
+
+po: $(PO_FILES)
+	@rm -rf $(LINGUAS_DIR)
+	@for f in $(PO_FILES); do \
+		lang=$$(basename $$f .po); \
+		dest=$(LINGUAS_DIR)/$$lang/LC_MESSAGES; \
+		mkdir -p $$dest; \
+		msgfmt --check -o $$dest/stage-manager.mo $$f || exit 1; \
+		echo "  $$lang"; \
+	done
+	@echo "Translations compiled into $(LINGUAS_DIR)"
 
 # Install to local GNOME Shell extensions directory
 install: build
@@ -55,6 +72,7 @@ pack:
 clean:
 	@rm -rf $(DIST_DIR)
 	@rm -f $(SCHEMAS_DIR)/*.compiled
+	@rm -rf $(LINGUAS_DIR)
 
 # Run the offline logic tests (see tests/README.md). Needs node.
 test:

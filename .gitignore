@@ -1,5 +1,7 @@
 dist/
 src/schemas/*.compiled
+# Compiled gettext catalogues (built from po/*.po by `make build`)
+src/locale/
 expose/schemas/*.compiled
 *.zip
 .builddir/
