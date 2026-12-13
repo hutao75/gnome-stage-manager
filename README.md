@@ -202,7 +202,7 @@ Clutter — actor layout, hit-testing, window clones — still needs a manual pa
 
 ```bash
 make pack
-gnome-extensions install dist/stage-manager@gnome-stage-manager.shell-extension.zip
+gnome-extensions install dist/stage-manager-51@hutao75.shell-extension.zip
 ```
 
 Then **log out and log back in** (required on Wayland).
@@ -220,7 +220,7 @@ Then **log out and log back in** (required on Wayland). GNOME Shell loads extens
 ### Enable the Extension
 
 ```bash
-gnome-extensions enable stage-manager@gnome-stage-manager
+gnome-extensions enable stage-manager-51@hutao75
 ```
 
 Or use the **Extension Manager** app to toggle it on.
@@ -242,7 +242,7 @@ resulting `.po` into a pull request.
 Open preferences via:
 
 ```bash
-gnome-extensions prefs stage-manager@gnome-stage-manager
+gnome-extensions prefs stage-manager-51@hutao75
 ```
 
 Or click the gear icon in Extension Manager. The **About** page shows the

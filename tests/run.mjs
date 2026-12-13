@@ -303,11 +303,13 @@ test('#11 leaving fullscreen restores the sidebar when auto-hide is off', () => 
     sidebar._panel.finish();
 
     fs = true; sidebar._onFullscreen();
-    assert.equal(sidebar._visible, false, 'precondition: hidden while fullscreen');
+    // Strike mode is parked, so fullscreen no longer takes the sidebar away:
+    // it stays up and is revealed by proximity like anywhere else.
+    assert.equal(sidebar._visible, true,
+        'fullscreen must no longer hide an always-visible sidebar');
 
     fs = false; sidebar._onFullscreen();
-    assert.equal(sidebar._visible, true,
-        'always-visible sidebar did not come back after leaving fullscreen');
+    assert.equal(sidebar._visible, true, 'still visible after leaving fullscreen');
 });
 
 /* ═══ #4: the edge trigger is only live when it is needed ═══════════ */
@@ -388,12 +390,13 @@ test('#2 the dwell timer is tracked in _timers and cleared by disable()', () => 
     assert.equal(sidebar._timers.length, 0, 'disable() must drain the timer array');
 });
 
-test('#2 a window going fullscreen during the dwell suppresses the reveal', () => {
+test('#2 fullscreen no longer suppresses the dwell reveal', () => {
     const sidebar = edgeSidebar(250);
     sidebar._edge.emit('enter-event');
     sidebar._fullscreen = () => true;
     clock.advance(250);
-    assert.equal(sidebar._shown, 0, 'the fullscreen check must be re-run when the timer fires');
+    assert.equal(sidebar._shown, 1,
+        'with strike mode parked, proximity reveals the sidebar even in fullscreen');
 });
 
 /* ═══ fullscreen / maximized: strike-only reveal via an edge bump ═════ */
@@ -418,20 +421,18 @@ function strike(sidebar, { from = 150, stepPx = 10, stepMs = 8, maxSteps = 300 }
     return false;
 }
 
-test('fullscreen keeps the sidebar hidden by default', () => {
-    const sidebar = edgeSidebar(0);
+test('strike mode is parked: nothing is strike-only any more', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'fullscreen-hot-edge': true }));
     sidebar._fullscreen = () => true;
-    assert.equal(sidebar._fullscreen_hidden(), true, 'default: fullscreen suppresses the sidebar');
-    sidebar._show();
-    assert.equal(sidebar._visible ?? false, false, '_show() must refuse while fullscreen');
+    sidebar._windowCoversPanel = () => true;
+    assert.equal(sidebar._strikeOnly(), false,
+        '_strikeOnly() must be false so the proximity reveal works everywhere');
 });
 
-test('hovering near the edge during fullscreen must not reveal the sidebar', () => {
+test('fullscreen reveals the sidebar on proximity, not by suppression', () => {
     wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({
-        'edge-trigger-delay': 0,
-        'fullscreen-hot-edge': true,
-    }));
+    const sidebar = makeSidebar(makeSettings({ 'edge-trigger-delay': 0 }));
     sidebar._build();
     sidebar._fullscreen = () => true;
     let revealed = 0;
@@ -439,107 +440,43 @@ test('hovering near the edge during fullscreen must not reveal the sidebar', () 
     sidebar._revealFromEdge = StageSidebar.prototype._revealFromEdge.bind(sidebar);
 
     sidebar._edge.emit('enter-event');
-    clock.advance(500);
-    assert.equal(revealed, 0,
-        'fullscreen is strike-only: entering the edge strip must reveal nothing');
+    assert.equal(revealed, 1, 'hovering the edge in fullscreen must reveal');
 });
 
-test('the hover strip is never shown during fullscreen, even with the hot edge on', () => {
+test('a maximized window over the sidebar does not block the proximity reveal', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({
+        'sidebar-hide-when-covered': true,
+        'edge-trigger-delay': 0,
+    }));
+    sidebar._build();
+    sidebar._fullscreen = () => false;
+    sidebar._windowCoversPanel = () => true;
+    let revealed = 0;
+    sidebar._show = () => { revealed++; };
+    sidebar._revealFromEdge = StageSidebar.prototype._revealFromEdge.bind(sidebar);
+
+    sidebar._edge.emit('enter-event');
+    assert.equal(revealed, 1, 'a covering window must not turn this into strike-only');
+});
+
+test('the hover strip stays visible in fullscreen now that strike mode is parked', () => {
     const sidebar = edgeSidebar(0);
     sidebar._settings = makeSettings({ 'fullscreen-hot-edge': true });
     sidebar._fullscreen = () => true;
     sidebar._syncEdge();
-    assert.equal(sidebar._edge.visible, false,
-        'a proximity strip would reveal on approach, defeating the strike gesture');
+    assert.equal(sidebar._edge.visible, true,
+        'the proximity strip is the reveal mechanism again, so it must be shown');
 });
 
-test('a maximized window over the sidebar makes the reveal strike-only too', () => {
+test('the strike watch is never armed while strike mode is parked', () => {
     wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({
-        'sidebar-hide-when-covered': true,
-        'sidebar-reserve-space': false,
-        'fullscreen-hot-edge': true,
-        'edge-trigger-delay': 0,
-    }));
-    sidebar._build();
-    sidebar._fullscreen = () => false;
+    const sidebar = makeSidebar(makeSettings({ 'fullscreen-hot-edge': true }));
+    sidebar._fullscreen = () => true;
     sidebar._windowCoversPanel = () => true;
-    let revealed = 0;
-    sidebar._show = () => { revealed++; };
-    sidebar._revealFromEdge = StageSidebar.prototype._revealFromEdge.bind(sidebar);
-
-    assert.equal(sidebar._strikeOnly(), true, 'a covering window is a strike-only context');
-    sidebar._edge.emit('enter-event');
-    clock.advance(500);
-    assert.equal(revealed, 0, 'proximity must not reveal over a maximized window');
-});
-
-test('the hover strip is hidden while a maximized window covers the sidebar', () => {
-    wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({ 'sidebar-hide-when-covered': true }));
-    sidebar._build();
-    sidebar._fullscreen = () => false;
-    sidebar._windowCoversPanel = () => true;
-    sidebar._syncEdge();
-    assert.equal(sidebar._edge.visible, false,
-        'no proximity strip while a window owns the screen');
-});
-
-test('a window maximizing arms the strike watch without a size-change signal', () => {
-    wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({
-        'sidebar-hide-when-covered': true,
-        'fullscreen-hot-edge': true,
-    }));
-    let covered = false;
-    sidebar._windowCoversPanel = () => covered;
-    sidebar._fullscreen = () => false;
-
-    // Maximizing does not emit size-change in the real compositor: the only
-    // thing that can notice it is the window's own maximize-state signal.
-    const win = new FakeWindow('firefox');
-    wsm.get_workspace_by_index(0).adopt(win);
-    // _wire() installs the real signal wiring, including the initial sweep that
-    // picks up windows that already exist. The test must go through it rather
-    // than calling _syncMaximizeWatches() itself, or the wiring is never tested.
-    sidebar._wire();
-    assert.ok(sidebar._maximizeWatched.has(win),
-        'every existing window must be watched by _wire() alone');
-
-    sidebar._disarmBumpWatch();                // start from a known state
-    assert.ok(!sidebar._bumpWatched, 'nothing covers the panel yet');
-
-    covered = true;
-    win.maximized_vertically = false;          // what mutter does on maximize
-    win._sigs.filter(h => h.sig === 'notify::maximized-vertically').forEach(h => h.cb(win));
-    clock.advance(500);                        // the cover check is debounced
-
-    assert.equal(sidebar._bumpWatched, true,
-        'maximizing a window over the sidebar must arm the strike watch');
-});
-
-test('unmaximizing disarms the strike watch again', () => {
-    wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({
-        'sidebar-hide-when-covered': true,
-        'fullscreen-hot-edge': true,
-    }));
-    let covered = true;
-    sidebar._windowCoversPanel = () => covered;
-    sidebar._fullscreen = () => false;
-
-    const win = new FakeWindow('firefox');
-    wsm.get_workspace_by_index(0).adopt(win);
-    sidebar._syncMaximizeWatches();
     sidebar._armBumpWatch();
-    assert.equal(sidebar._bumpWatched, true);
-
-    covered = false;
-    win.maximized_horizontally = false;
-    win._sigs.filter(h => h.sig === 'notify::maximized-horizontally').forEach(h => h.cb(win));
-    clock.advance(500);
-    assert.equal(sidebar._bumpWatched, false,
-        'the plain desktop must go back to hover reveal');
+    assert.ok(!sidebar._bumpWatched, 'no global motion listener while parked');
+    assert.equal(sidebar._bumpSamples.length, 0, 'and no pointer sampling');
 });
 
 test('the maximize watch uses one owner per window, not `this`', () => {
@@ -1982,12 +1919,15 @@ test('the Arc edge strip does nothing during fullscreen', () => {
     global.display.get_monitor_in_fullscreen = () => true;
     try {
         arc._syncEdge();
-        assert.equal(arc._edge.visible, false, 'a 4px strip must not sit over fullscreen video');
+        // Strike mode is parked, so Arc keeps its proximity strip in fullscreen
+        // like the Stack sidebar does.
+        assert.equal(arc._edge.visible, true,
+            'the proximity strip is the reveal mechanism again');
         let shown = 0;
         arc._showPanel = () => { shown++; };
         arc._edge.emit('enter-event');
         clock.advance(2000);
-        assert.equal(shown, 0, 'no reveal while fullscreen');
+        assert.equal(shown, 1, 'proximity reveals the carousel in fullscreen too');
     } finally { global.display.get_monitor_in_fullscreen = real; arc._destroyUI(); }
 });
 

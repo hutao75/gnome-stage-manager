@@ -1,4 +1,4 @@
-UUID = stage-manager@gnome-stage-manager
+UUID = stage-manager-51@hutao75
 VERSION = 2.1.1
 EXTENSION_DIR = $(HOME)/.local/share/gnome-shell/extensions/$(UUID)
 SRC_DIR = src

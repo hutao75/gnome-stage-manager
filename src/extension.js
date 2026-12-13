@@ -45,6 +45,17 @@ const BUMP_MAX_SAMPLES = 64;
 // How close to the physical edge the pointer has to end up for a strike to count.
 const BUMP_EDGE_TOLERANCE = 12;
 const COVER_CHECK_MS = 120;   // a maximize or a drag ends in a burst of signals; check once
+/* Edge-bump ("strike") reveal for fullscreen and maximized windows.
+ *
+ * PARKED: it never behaved reliably — maximizing does not emit size-change, the
+ * per-window maximize watch kept losing its handlers, and the gesture needed
+ * three interacting thresholds to feel right. The proximity reveal below (hover
+ * the edge for `edge-trigger-delay` ms) is what actually works, so it is used
+ * for every case, fullscreen and maximized included.
+ *
+ * The whole implementation is left in place and gated on this flag, so flipping
+ * it back to true re-arms the feature without digging the code out of comments.
+ */
 const APP_DRAG_THRESHOLD = 18;    // logical px — past this, a press+release is a drag, not a click
 const APP_GHOST_SIZE = 96;        // logical px; the card thumbnail that follows the pointer
 // Last-resort geometry when the compositor reports no monitor at all (see _getMon).
@@ -1095,6 +1106,9 @@ class StageSidebar {
      *  strike. Connected and disconnected with the fullscreen state. */
     _armBumpWatch() {
         this._disarmBumpWatch();
+        // Strike mode parked: never install the motion watch. See STRIKE above.
+        return;
+        // eslint-disable-next-line no-unreachable
         if (!this._strikeOnly() || !this._settings.get_boolean('fullscreen-hot-edge'))
             return;
         this._bumpSamples = [];
@@ -1772,18 +1786,25 @@ class StageSidebar {
         return global.display.get_monitor_in_fullscreen(_getMon().index);
     }
 
-    /** Should fullscreen keep the sidebar away? Always, unless the user asked
-     *  for the Dash-to-Dock style edge bump — then the edge has to stay live. */
+    /** Should fullscreen keep the sidebar away?
+     *
+     *  With strike mode parked this returns false unconditionally: the sidebar
+     *  now hides and reveals on proximity in fullscreen exactly as it does
+     *  everywhere else, so the old "fullscreen always hides" rule is gone. */
     _fullscreen_hidden() {
-        if (!this._fullscreen()) return false;
-        return !this._settings.get_boolean('fullscreen-hot-edge');
+        // return this._fullscreen() && !this._settings.get_boolean('fullscreen-hot-edge');
+        return false;
     }
 
     /** True when a window (fullscreen or maximized) owns the screen and the
-     *  sidebar must only come back on a deliberate strike, never on proximity.
-     *  `_strikeOnly()` is what the hover path checks. */
+     *  sidebar may only come back on a deliberate strike, never on proximity.
+     *
+     *  Disabled: strike mode is parked (see the STRIKE note near the top of the
+     *  file). With it off this always returns false, so the proximity reveal
+     *  works in every context, which is what the user asked for. */
     _strikeOnly() {
-        return this._fullscreen() || this._coveredByWindow();
+        // return this._fullscreen() || this._coveredByWindow();
+        return false;
     }
 
     /** Is a visible window sitting over the sidebar's area right now (the
@@ -3606,11 +3627,11 @@ class ArcSidebar {
         return global.display.get_monitor_in_fullscreen(this._monitor?.index ?? 0);
     }
 
-    /** See StageSidebar._fullscreen_hidden(): fullscreen keeps Arc away unless
-     *  the user opted into the edge bump. */
+    /** See StageSidebar._fullscreen_hidden(): strike mode is parked, so Arc
+     *  also reveals on proximity during fullscreen. */
     _fullscreen_hidden() {
-        if (!this._fullscreen()) return false;
-        return !this._settings.get_boolean('fullscreen-hot-edge');
+        // return this._fullscreen() && !this._settings.get_boolean('fullscreen-hot-edge');
+        return false;
     }
 
     _destroyUI() {

@@ -1,13 +1,15 @@
 {
     "name": "Stage Manager",
     "description": "macOS Stage Manager-like window management for GNOME. Group windows into stages only one group is visible at a time, others appear as stacked thumbnail cards in a left sidebar. Click a card to swap stages. Supports per-app mode, workspace mode, bell-curve hover animations, and 3D perspective.",
-    "uuid": "stage-manager@gnome-stage-manager",
-    "url": "https://github.com/itsdigvijaysing/gnome-stage-manager",
+    "uuid": "stage-manager-51@hutao75",
+    "url": "https://github.com/hutao75/gnome-stage-manager",
     "original-author": "Digvijaysing Rajput (itsDigvijaysing)",
     "shell-version": [
+        "50",
         "51"
     ],
     "version-name": "2.1.1",
     "settings-schema": "org.gnome.shell.extensions.stage-manager",
-    "gettext-domain": "stage-manager"
+    "gettext-domain": "stage-manager",
+    "version": 1
 }
