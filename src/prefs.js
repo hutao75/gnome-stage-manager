@@ -199,10 +199,6 @@ export default class StageManagerPreferences extends ExtensionPreferences {
         settings.bind('icon-shadow', shadowSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
         contentGroup.add(shadowSwitch);
 
-        const radiusRow = this._addSpinRow(contentGroup, settings, 'thumb-radius',
-            _('Thumbnail Corner Radius'),
-            _('Corner rounding of window thumbnails in pixels (0 = square)'), 0, 32, 1);
-
         const groupCountSwitch = new Adw.SwitchRow({
             title: _('Show Window Count Badge'),
             subtitle: _('Show number of windows on group thumbnails'),

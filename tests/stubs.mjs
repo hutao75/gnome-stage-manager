@@ -60,6 +60,7 @@ class FakeActor {
     set_pivot_point() {}
     set_style_class_name(n) { this.styleClass = n; }
     set_style(st) { this.style = st; }
+    set_offscreen_redirect(r) { this.offscreenRedirect = r; }
     get_style() { return this.style ?? null; }
     set_opacity(o) { this.opacity = o; }
     set_scale() {}
@@ -126,6 +127,8 @@ export const Clutter = {
     // delta-vs-direction branch in _onScrollEvent() is untested.
     ScrollDirection: { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3, SMOOTH: 4 },
     PickMode: { REACTIVE: 0, ALL: 1 },
+    // Real Clutter values: AUTOMATIC_FOR_OPACITY=1, ALWAYS=2, ON_IDLE=4.
+    OffscreenRedirect: { AUTOMATIC_FOR_OPACITY: 1, ALWAYS: 2, ON_IDLE: 4 },
     // Real Clutter value (1 << 8); the arc drag poll masks against it.
     ModifierType: { BUTTON1_MASK: 256 },
     BUTTON_PRIMARY: 1,
@@ -551,7 +554,6 @@ const DEFAULTS = {
     'edge-trigger-delay': 250,
     'show-app-icons': true,
     'icon-size': 22,
-    'thumb-radius': 10,
     'icon-shadow': true,
     'restore-animation': 'minimized',
     'fullscreen-hot-edge': false,

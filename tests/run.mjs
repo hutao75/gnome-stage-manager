@@ -444,28 +444,18 @@ test('a missing card rectangle falls back instead of flying', () => {
 
 /* ═══ #4: the edge trigger is only live when it is needed ═══════════ */
 
-test('thumbnails round their corners by the configured radius', () => {
+test('thumbnails are not rounded; the clone carries the offscreen redirect', () => {
     wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({ 'thumb-radius': 16 }));
+    const sidebar = makeSidebar(makeSettings());
     sidebar._scaleFactor = 1;
-    const win = new FakeWindow('firefox', { actor: makeWindowActor() });
-    const thumb = sidebar._makeStackedThumb([win]);
+    const thumb = sidebar._makeStackedThumb([new FakeWindow('firefox', { actor: makeWindowActor() })]);
     const layer = thumb.get_children()[0];
+    const content = layer.get_children()[0];
 
-    // The clone is wrapped in a St.Bin whose rounded background clips it.
-    const rounded = layer.get_children()[0];
-    assert.ok(rounded?.style && rounded.style.includes('border-radius: 16px'),
-        `expected a 16px radius, got ${rounded?.style}`);
-    assert.ok(rounded.child, 'the window clone must sit inside the rounded bin');
-});
-
-test('a zero radius leaves the corners square', () => {
-    wsm.reset(1);
-    const sidebar = makeSidebar(makeSettings({ 'thumb-radius': 0 }));
-    sidebar._scaleFactor = 1;
-    const thumb = sidebar._makeStackedThumb([new FakeWindow('firefox')]);
-    const layer = thumb.get_children()[0];
-    assert.ok(!layer.style || !layer.style.includes('border-radius:'));
+    assert.ok(!layer.style || !layer.style.includes('border-radius'),
+        'thumbnails are square by design');
+    assert.equal(content.offscreenRedirect, Clutter.OffscreenRedirect.ALWAYS,
+        'the clone must render offscreen so its edges are filtered, not jagged');
 });
 
 test('the app icon row carries a drop shadow when enabled', () => {

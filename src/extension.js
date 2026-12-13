@@ -615,10 +615,15 @@ class StageSidebar {
         const sf = this._scaleFactor;
         // Unlike the panel and scroll view, the card column IS reactive — the
         // smallest region that fixes scrolling without swallowing clicks elsewhere.
+        // The column is centred on BOTH axes so the cards sit in the middle of
+        // the screen edge instead of being pinned to the top (or to the left of
+        // a bottom strip). That holds for every panel position: a left column,
+        // a right column and a bottom strip all centre their cards, and it
+        // still scrolls once the cards are taller/wider than the viewport.
         this._box = new St.BoxLayout({
             reactive: true,
-            x_align: vertical ? Clutter.ActorAlign.CENTER : Clutter.ActorAlign.START,
-            y_align: vertical ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER,
+            x_align: Clutter.ActorAlign.CENTER,
+            y_align: Clutter.ActorAlign.CENTER,
             style: vertical
                 ? `padding: ${Math.round(24 * sf)}px 0px; spacing: ${Math.round(10 * sf)}px;`
                 : `padding: 0px ${Math.round(24 * sf)}px; spacing: ${Math.round(10 * sf)}px;`,
@@ -1303,7 +1308,7 @@ class StageSidebar {
         this._sig(this._settings, 'changed::icon-size', () => {
             if (this._visible) this._refresh();
         });
-        for (const key of ['thumb-radius', 'icon-shadow']) {
+        for (const key of ['icon-shadow']) {
             this._sig(this._settings, `changed::${key}`, () => {
                 if (this._visible) this._refresh();
             });
@@ -2043,7 +2048,6 @@ class StageSidebar {
             this._BASE_SCALE, this._PERSP_ANGLE,
             this._settings.get_boolean('show-app-icons') ? 1 : 0,
             this._settings.get_int('icon-size'),
-            this._settings.get_int('thumb-radius'),
             this._settings.get_boolean('icon-shadow') ? 1 : 0,
             this._settings.get_boolean('show-group-count') ? 1 : 0,
         ];
@@ -2606,7 +2610,23 @@ class StageSidebar {
         const scale = Math.min(maxW / aw, maxH / ah, maxScale);
 
         const inner = new Clutter.Clone({ source: geom.actor, reactive: false });
-        inner.set_size(Math.round(aw * scale), Math.round(ah * scale));
+        const tw = Math.round(aw * scale);
+        const th = Math.round(ah * scale);
+        inner.set_size(tw, th);
+
+        // A live clone is sampled from the window's texture with
+        // nearest-neighbour, so a non-integer scale leaves the window's own
+        // straight edges visibly jagged. Rendering the clone to an offscreen
+        // buffer first (ClutterOffscreenRedirect) makes Cogl resample it with
+        // linear filtering on the way down, which is the antialiasing this
+        // needs. ALWAYS rather than AUTOMATIC_FOR_OPACITY: the thumbnail is
+        // mostly opaque, so the automatic policy would never kick in.
+        inner.set_pivot_point(0, 0);
+        if (typeof inner.set_offscreen_redirect === 'function') {
+            inner.set_offscreen_redirect(
+                Clutter.OffscreenRedirect?.ALWAYS ?? 2);
+        }
+
         return inner;
     }
 
@@ -2705,11 +2725,6 @@ class StageSidebar {
             const isFront = (i === 0);
             const layerOpacity = isFront ? 255 : Math.max(140, 210 - i * 30);
 
-            // The corner radius is applied by wrapping the clone in a rounded
-            // container: St rounds an actor's own background and clips its child
-            // to that painted area, which is what gives the window content its
-            // rounded corners. See _makeRoundedThumb().
-            const radius = Math.round(this._settings.get_int('thumb-radius') * sf);
             const layer = new St.Widget({
                 reactive: false,
                 style_class: this._cls(isFront ? 'stage-thumb-layer' : 'stage-thumb-layer-back'),
@@ -2724,23 +2739,7 @@ class StageSidebar {
                     Math.round((tw - content.width) / 2),
                     Math.round((th - content.height) / 2));
 
-                if (radius > 0) {
-                    // A St.Bin paints its own rounded background and clips the
-                    // child to exactly that painted shape — the only way St
-                    // gives a live window clone rounded corners. The 1/255 alpha
-                    // is enough to be painted (and therefore clip) while being
-                    // invisible over the wallpaper.
-                    const round = new St.Bin({
-                        x_align: Clutter.ActorAlign.FILL,
-                        y_align: Clutter.ActorAlign.FILL,
-                        child: content,
-                        style: `border-radius: ${radius}px; background-color: rgba(0, 0, 0, 0.004);`,
-                    });
-                    round.set_size(tw, th);
-                    layer.add_child(round);
-                } else {
-                    layer.add_child(content);
-                }
+                layer.add_child(content);
             } else {
                 this._addIconFallback(layer, win, tw, th);
             }
