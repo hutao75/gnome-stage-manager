@@ -416,6 +416,17 @@ test('landing suppresses mutter’s restore, so no second animation plays', () =
         'without skipNextEffect the window flies in from the dock a second time');
 });
 
+test('only a minimized window flies in; one already on screen just comes forward', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    const win = new FakeWindow('firefox', { minimized: false, actor: makeWindowActor() });
+
+    assert.equal(sidebar._flyInFromCard(win, { x: 0, y: 0, width: 100, height: 60 }), false,
+        'a window that was never minimized must not fly across the screen');
+});
+
 test('a window with no compositor actor falls back instead of flying', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings());
@@ -432,6 +443,42 @@ test('a missing card rectangle falls back instead of flying', () => {
 });
 
 /* ═══ #4: the edge trigger is only live when it is needed ═══════════ */
+
+test('thumbnails round their corners by the configured radius', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'thumb-radius': 16 }));
+    sidebar._scaleFactor = 1;
+    const win = new FakeWindow('firefox');
+    const thumb = sidebar._makeStackedThumb([win]);
+    const layer = thumb.get_children()[0];
+
+    assert.ok(layer.style && layer.style.includes('border-radius: 16px'),
+        `expected a 16px radius, got ${layer.style}`);
+    assert.equal(layer.clip_to_allocation, true,
+        'without clipping the window content keeps square corners');
+});
+
+test('a zero radius leaves the corners square', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'thumb-radius': 0 }));
+    sidebar._scaleFactor = 1;
+    const thumb = sidebar._makeStackedThumb([new FakeWindow('firefox')]);
+    const layer = thumb.get_children()[0];
+    assert.ok(!layer.style || !layer.style.includes('border-radius:'));
+});
+
+test('the app icon row carries a drop shadow when enabled', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'icon-shadow': true, 'show-app-icons': true }));
+    sidebar._scaleFactor = 1;
+    const app = { get_id: () => 'firefox', create_icon_texture: s => { const i = new St.Widget(); i.set_size(s, s); return i; } };
+    const win = new FakeWindow('firefox'); win._ws = wsm.get_workspace_by_index(0);
+    const card = sidebar._makeAppCard({ key: 'firefox', app, apps: [app], windows: [win] });
+
+    const iconBox = card._thumb.get_parent().get_children().find(c => c !== card._thumb);
+    assert.ok(iconBox.style && iconBox.style.includes('drop-shadow'),
+        `expected a drop shadow on the icon row, got ${iconBox.style}`);
+});
 
 test('#4 the edge trigger is hidden while the sidebar is on screen', () => {
     wsm.reset(1);

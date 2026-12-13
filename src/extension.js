@@ -1303,6 +1303,11 @@ class StageSidebar {
         this._sig(this._settings, 'changed::icon-size', () => {
             if (this._visible) this._refresh();
         });
+        for (const key of ['thumb-radius', 'icon-shadow']) {
+            this._sig(this._settings, `changed::${key}`, () => {
+                if (this._visible) this._refresh();
+            });
+        }
         this._sig(this._settings, 'changed::show-group-count', () => {
             if (this._visible) this._refresh();
         });
@@ -2038,6 +2043,8 @@ class StageSidebar {
             this._BASE_SCALE, this._PERSP_ANGLE,
             this._settings.get_boolean('show-app-icons') ? 1 : 0,
             this._settings.get_int('icon-size'),
+            this._settings.get_int('thumb-radius'),
+            this._settings.get_boolean('icon-shadow') ? 1 : 0,
             this._settings.get_boolean('show-group-count') ? 1 : 0,
         ];
 
@@ -2184,6 +2191,11 @@ class StageSidebar {
      *  Returns true if a flight was started (the caller then defers activation
      *  to the animation's completion). */
     _flyInFromCard(win, sourceRect) {
+        // Only a window that was minimized flies in. One that was merely behind
+        // another is already on screen — animating it across the screen would
+        // look like it teleported, so it just comes to the front.
+        if (!win || !win.minimized)
+            return false;
         const actor = win.get_compositor_private?.();
         if (!actor || !sourceRect)
             return false;
@@ -2432,6 +2444,14 @@ class StageSidebar {
                 x_align: Clutter.ActorAlign.START,
                 style: `spacing: ${spacing}px;`,
             });
+            // A drop shadow keeps the icons readable over bright or light
+            // content; `filter` works on the whole row in one go.
+            if (this._settings.get_boolean('icon-shadow')) {
+                const blur = Math.max(1, Math.round(2 * sf));
+                const dy = Math.max(1, Math.round(1 * sf));
+                iconBox.set_style(
+                    `filter: drop-shadow(0 ${dy}px ${blur}px rgba(0, 0, 0, 0.55));`);
+            }
             for (const app of apps)
                 iconBox.add_child(app.create_icon_texture(iconLogical));
 
@@ -2658,9 +2678,15 @@ class StageSidebar {
             const isFront = (i === 0);
             const layerOpacity = isFront ? 255 : Math.max(140, 210 - i * 30);
 
+            // clip_to_allocation is what actually rounds the window content: the
+            // clone inside is a full rectangle, and only clipping to a rounded
+            // allocation makes its corners transparent too.
+            const radius = Math.round(this._settings.get_int('thumb-radius') * sf);
             const layer = new St.Widget({
                 reactive: false,
+                clip_to_allocation: true,
                 style_class: this._cls(isFront ? 'stage-thumb-layer' : 'stage-thumb-layer-back'),
+                style: radius > 0 ? `border-radius: ${radius}px;` : null,
                 opacity: layerOpacity,
             });
             layer.set_size(tw, th);
@@ -4180,7 +4206,10 @@ class ArcSidebar {
      *  clone of the window is parked over the card and eased to the window's
      *  own frame, because mutter can only restore a window from its dock icon. */
     _flyInFromCard(win, sourceRect) {
-        const actor = win?.get_compositor_private?.();
+        // Minimized windows only; see StageSidebar._flyInFromCard().
+        if (!win || !win.minimized)
+            return false;
+        const actor = win.get_compositor_private?.();
         if (!actor || !sourceRect)
             return false;
         const fr = win.get_frame_rect();

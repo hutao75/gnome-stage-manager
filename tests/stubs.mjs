@@ -59,6 +59,8 @@ class FakeActor {
     destroy() { this.destroyed = true; this.parent?.remove_child(this); }
     set_pivot_point() {}
     set_style_class_name(n) { this.styleClass = n; }
+    set_style(st) { this.style = st; }
+    get_style() { return this.style ?? null; }
     set_opacity(o) { this.opacity = o; }
     set_scale() {}
     // Recorded, not run: tests call finish() to jump an animation to its end.
@@ -549,6 +551,8 @@ const DEFAULTS = {
     'edge-trigger-delay': 250,
     'show-app-icons': true,
     'icon-size': 22,
+    'thumb-radius': 10,
+    'icon-shadow': true,
     'restore-animation': 'minimized',
     'fullscreen-hot-edge': false,
     'fullscreen-bump-distance': 120,

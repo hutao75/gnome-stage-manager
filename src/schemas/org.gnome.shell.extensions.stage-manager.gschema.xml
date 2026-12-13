@@ -144,6 +144,19 @@
             <description>Show the app icon row on each window thumbnail in the sidebar.</description>
         </key>
 
+        <key name="thumb-radius" type="i">
+            <default>10</default>
+            <range min="0" max="32"/>
+            <summary>Thumbnail Corner Radius</summary>
+            <description>Corner radius of the window thumbnails in the sidebar, in logical pixels. 0 gives square corners.</description>
+        </key>
+
+        <key name="icon-shadow" type="b">
+            <default>true</default>
+            <summary>Icon Shadow</summary>
+            <description>Draw a soft drop shadow under the app icons so they stay readable on bright wallpapers and light thumbnails.</description>
+        </key>
+
         <key name="icon-size" type="i">
             <default>22</default>
             <range min="12" max="48"/>
