@@ -2229,8 +2229,18 @@ class StageSidebar {
 
     _finishActivation(win) {
         // Reveal the real window under the clone that just landed on it.
-        if (win.minimized)
+        //
+        // The restore effect MUST be skipped here: our clone already performed
+        // the animation, and letting mutter unminimize normally makes it play a
+        // second one of its own — from the dock icon — on top of a window that
+        // is already back in place, which reads as the window jumping away and
+        // flying in again.
+        if (win.minimized) {
+            const actor = win.get_compositor_private?.();
+            if (actor)
+                Main.wm.skipNextEffect(actor);
             win.unminimize();
+        }
         win.activate(global.get_current_time());
         if (this._effectiveAutoHide()) this._scheduleHide();
         this._scheduleRefresh();
@@ -4195,8 +4205,14 @@ class ArcSidebar {
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
             onComplete: () => {
                 this._destroyFlyIn();
-                if (win.minimized)
+                if (win.minimized) {
+                    // Skip mutter's restore: the flight already happened, and
+                    // a second animation from the dock icon looks like a jump.
+                    const a = win.get_compositor_private?.();
+                    if (a)
+                        Main.wm.skipNextEffect(a);
                     win.unminimize();
+                }
                 win.activate(global.get_current_time());
             },
         });

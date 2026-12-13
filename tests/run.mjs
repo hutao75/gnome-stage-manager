@@ -400,6 +400,22 @@ test('the window is revealed and the clone removed once the flight lands', () =>
     assert.equal(sidebar._flyInClone, null, 'the clone must not be left behind');
 });
 
+test('landing suppresses mutter’s restore, so no second animation plays', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    const actor = makeWindowActor();
+    const win = new FakeWindow('firefox', { minimized: true, actor });
+    Main.wm.skippedEffects = [];
+
+    sidebar._flyInFromCard(win, { x: 10, y: 20, width: 100, height: 60 });
+    sidebar._flyInClone.finish();
+
+    assert.deepEqual(Main.wm.skippedEffects, [actor],
+        'without skipNextEffect the window flies in from the dock a second time');
+});
+
 test('a window with no compositor actor falls back instead of flying', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings());
