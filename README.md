@@ -56,17 +56,42 @@ it usable under GNOME Shell 51.
 - **Hover only zooms the thumbnail.** The bell-curve scale and the 3D tilt moved
   from the whole card onto the thumbnail, so the card frame and the icon row stay
   perfectly still while the window preview responds.
+- **Icon drop shadow** — an *Icon Shadow* switch puts a soft shadow under the app
+  icons so they stay legible over bright wallpapers.
+- **Smoothed thumbnails.** A window clone samples its texture with
+  nearest-neighbour, which leaves the window's own straight edges jagged at a
+  non-integer scale. Clones are rendered through an offscreen buffer
+  (`ClutterOffscreenRedirect.ALWAYS`) so Cogl resamples them with linear
+  filtering instead.
+- **Cards are centred** on the edge rather than pinned to the top (left and right
+  columns) or the left (bottom strip).
 
 ### Behaviour
 
 - **New windows fade in one at a time.** Only the card holding a window that just
   joined animates. Before, every refresh — which fires on each focus change —
   replayed the entrance animation on every card.
+- **Clicking a card flies the window in from the card.** mutter can only restore
+  a window from its dock icon, so the flight is drawn by the extension: a live
+  clone of the window starts at the card's rectangle and eases to the window's
+  real position, then the real window is revealed with mutter's restore effect
+  suppressed, so the animation never plays twice. Only windows that were actually
+  minimized fly in — one that was merely behind another just comes forward.
+- **Windows fade in and out.** A new window's card fades in; a closed window's
+  card fades out before being destroyed instead of vanishing between frames.
 - **No Workspace headings** in All Windows mode. The cards stand on their own.
 - **Proximity reveal everywhere.** The sidebar is revealed by parking the
   pointer at the screen edge for *Edge Trigger Delay* milliseconds, in fullscreen
   and over maximized windows too. (An edge-bump gesture was tried and disabled —
   see [Known issues](#known-issues).)
+
+### Window restore animation
+
+- **Window Restore Animation** under Behaviour → Sidebar Content picks what
+  happens when a window comes forward: *Always*, *Minimized windows only*
+  (default) or *Never*. The curve and duration are mutter's own and follow the
+  desktop's Reduce Animation switch; the setting only decides whether the effect
+  plays (`Main.wm.skipNextEffect()`).
 
 ### Platform
 
@@ -75,7 +100,7 @@ it usable under GNOME Shell 51.
 ### Configuration is translated
 
 - **Simplified Chinese localization** of the whole preferences UI and the schema
-  summaries, in `po/zh_CN.po` (222 strings).
+  summaries, in `po/zh_CN.po`.
 - `make build` now compiles `po/*.po` into `src/locale/<lang>/LC_MESSAGES/`.
   This matters: GNOME's `ExtensionBase.initTranslations()` only looks in
   `<extension>/locale`, and neither `install` nor `pack` shipped that directory
