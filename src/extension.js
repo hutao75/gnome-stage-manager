@@ -2204,19 +2204,29 @@ class StageSidebar {
         if (!actor || !sourceRect)
             return false;
 
-        // The window's own final geometry. get_frame_rect() is logical, the
-        // clone and the stage work in stage/physical pixels, so scale up.
+        // Geometry is built in STAGE pixels throughout, because the clone is
+        // parented to Main.uiGroup, which uses them. Mixing in a scaleFactor
+        // here is what made the window appear to grow a step at the end of the
+        // flight on scaled displays: the clone landed at the physical size
+        // while the real window then painted at its own size.
+        //
+        // The window's frame rect is logical; convert once, and take the actor's
+        // own size as the authoritative physical size.
         const fr = win.get_frame_rect();
         if (!(fr.width > 0) || !(fr.height > 0))
             return false;
+
+        const [fw, fh] = actor.get_size();
         const sf = this._scaleFactor;
         const target = {
-            x: fr.x * sf, y: fr.y * sf,
-            width: fr.width * sf, height: fr.height * sf,
+            x: Math.round(fr.x * sf),
+            y: Math.round(fr.y * sf),
+            width: Math.round(fw > 0 ? fw : fr.width * sf),
+            height: Math.round(fh > 0 ? fh : fr.height * sf),
         };
 
         const clone = new Clutter.Clone({ source: actor, reactive: false });
-        clone.set_size(Math.round(target.width), Math.round(target.height));
+        clone.set_size(target.width, target.height);
 
         // Start at the card's rectangle, squashed into it.
         const scaleX = sourceRect.width / target.width;
@@ -4258,12 +4268,17 @@ class ArcSidebar {
         const fr = win.get_frame_rect();
         if (!(fr.width > 0) || !(fr.height > 0))
             return false;
+        // Stage pixels, like Main.uiGroup; the actor's own size wins when it
+        // has one, so the clone matches the real window exactly on landing.
+        const [fw, fh] = actor.get_size();
         const sf = this._scaleFactor;
-        const tw = fr.width * sf;
-        const th = fr.height * sf;
+        const tw = fw > 0 ? fw : fr.width * sf;
+        const th = fh > 0 ? fh : fr.height * sf;
 
         const clone = new Clutter.Clone({ source: actor, reactive: false });
         clone.set_size(Math.round(tw), Math.round(th));
+        const tx = Math.round(fr.x * sf);
+        const ty = Math.round(fr.y * sf);
         clone.set_scale(sourceRect.width / tw, sourceRect.height / th);
         clone.set_position(sourceRect.x, sourceRect.y);
         clone.set_pivot_point(0, 0);
@@ -4271,7 +4286,7 @@ class ArcSidebar {
 
         this._flyInClone = clone;
         clone.ease({
-            x: fr.x * sf, y: fr.y * sf,
+            x: tx, y: ty,
             scale_x: 1, scale_y: 1,
             duration: this._animMs(FLY_IN_MS),
             mode: Clutter.AnimationMode.EASE_OUT_CUBIC,

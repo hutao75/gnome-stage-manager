@@ -416,6 +416,28 @@ test('landing suppresses mutter’s restore, so no second animation plays', () =
         'without skipNextEffect the window flies in from the dock a second time');
 });
 
+test('the fly-in lands at the actor’s own physical size, not a scaled frame rect', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    // A window actor whose physical size differs from its logical frame — the
+    // scaled-display case where the clone used to land at the wrong size and
+    // the real window then appeared to grow a step.
+    const actor = makeWindowActor();
+    actor.set_size(1200, 800);
+    const win = new FakeWindow('firefox', {
+        minimized: true, actor,
+        frame: { x: 100, y: 100, width: 600, height: 400 },
+    });
+    sidebar._scaleFactor = 2;
+
+    sidebar._flyInFromCard(win, { x: 0, y: 0, width: 100, height: 60 });
+    const clone = sidebar._flyInClone;
+    assert.equal(clone.width, 1200, 'the clone must match the actor, not frame×scale');
+    assert.equal(clone.height, 800);
+});
+
 test('only a minimized window flies in; one already on screen just comes forward', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings());
