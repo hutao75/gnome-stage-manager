@@ -1107,24 +1107,25 @@ class StageSidebar {
     _armBumpWatch() {
         this._disarmBumpWatch();
         // Strike mode parked: never install the motion watch. See STRIKE above.
-        return;
-        // eslint-disable-next-line no-unreachable
-        if (!this._strikeOnly() || !this._settings.get_boolean('fullscreen-hot-edge'))
-            return;
-        this._bumpSamples = [];
-        // Dedicated owner, never `this`: connectObject(this) shares one owner
-        // with every other stage handler this sidebar installs, and Clutter
-        // drops them all when any one is disconnected (see _wallpaperOwner for
-        // the same workaround). Owning it separately keeps the strike watch
-        // alive across unrelated teardowns, and lets disable() drop it alone.
-        this._bumpOwner ??= {};      // same pattern as _wallpaperOwner
-        global.stage.connectObject('motion-event', (_a, ev) => {
-            if (this._visible) return Clutter.EVENT_PROPAGATE;
-            const [px] = ev.get_coords();
-            if (this._bumpDetected(px)) this._revealFromEdge();
-            return Clutter.EVENT_PROPAGATE;
-        }, this._bumpOwner);
-        this._bumpWatched = true;
+        // Kept inside `if (false)` rather than after a `return`, so the shell's
+        // JS engine does not warn about unreachable code on every load.
+        if (false) {
+            if (!this._strikeOnly() || !this._settings.get_boolean('fullscreen-hot-edge'))
+                return;
+            this._bumpSamples = [];
+            // Dedicated owner, never `this`: connectObject(this) shares one
+            // owner with every other stage handler this sidebar installs, and
+            // Clutter drops them all when any one is disconnected (see
+            // _wallpaperOwner for the same workaround).
+            this._bumpOwner ??= {};
+            global.stage.connectObject('motion-event', (_a, ev) => {
+                if (this._visible) return Clutter.EVENT_PROPAGATE;
+                const [px] = ev.get_coords();
+                if (this._bumpDetected(px)) this._revealFromEdge();
+                return Clutter.EVENT_PROPAGATE;
+            }, this._bumpOwner);
+            this._bumpWatched = true;
+        }
     }
 
     _disarmBumpWatch() {

@@ -63,12 +63,10 @@ it usable under GNOME Shell 51.
   joined animates. Before, every refresh — which fires on each focus change —
   replayed the entrance animation on every card.
 - **No Workspace headings** in All Windows mode. The cards stand on their own.
-- **Strike-to-reveal in fullscreen and with maximized windows.** Normally the
-  sidebar hides whenever a window owns the screen. Turn on *Reveal in Fullscreen
-  on Edge Bump* and it comes back only when you actually flick the pointer into
-  the screen edge, Dash to Dock style — not when you merely move near it. Three
-  settings control it: bump distance, minimum speed and reaction window. A slow
-  shove, a stationary pointer and sideways drift along the edge are all rejected.
+- **Proximity reveal everywhere.** The sidebar is revealed by parking the
+  pointer at the screen edge for *Edge Trigger Delay* milliseconds, in fullscreen
+  and over maximized windows too. (An edge-bump gesture was tried and disabled —
+  see [Known issues](#known-issues).)
 
 ### Platform
 
@@ -91,35 +89,70 @@ it usable under GNOME Shell 51.
 
 ## Known issues
 
-These are the rough edges found while building and using the fork. They are
-**not fixed**.
+These are the rough edges found while building and using the fork. **None of
+them are fixed.** Read the first one before relying on the fullscreen/maximized
+behaviour.
 
-- **Maximized windows are the fragile case — still not reliably fixed.** Fullscreen is tracked by mutter's
-  `in-fullscreen-changed` signal, which always fires. Maximizing does not emit
-  `size-change` (the geometry is unchanged, only the state is), so the fork has
-  to watch `notify::maximized-horizontally` / `-vertically` per window instead.
-  That wiring has been rebuilt twice already; it works in the GNOME overview but
-  has not been confirmed reliable for every maximize path (for example,
-  maximizing right after a workspace switch). Treat the maximize case as
-  **experimental**.
-- **JS changes need a shell restart.** GNOME 51 imports `extension.js` once per
-  process (`await import(...)`, with the comment *"Extensions can only be
-  imported once"*) and hard-codes `ReloadExtension` to `NOT_SUPPORTED`. Disabling
-  and re-enabling the extension does **not** pick up code changes — only
-  `stylesheet.css` reloads. Log out and back in on Wayland. The same applies to
-  a newly installed extension's UUID, which is only discovered at startup.
-- **The strike gesture is hard to tune.** The distance and the speed threshold
-  interact: a very low reaction window paired with a large distance made the
-  gesture physically unreachable. The window now only defines when a gesture
-  counts as "still continuous", but the three sliders still need some
-  experimentation to feel right.
+### The edge-bump ("strike") reveal is disabled
+
+An earlier revision tried to make the sidebar come back in fullscreen and with
+maximized windows only when the pointer was *flicked* into the screen edge
+(Dash-to-Dock style). It never worked reliably:
+
+- **Maximizing emits no `size-change` signal.** The window's geometry does not
+  change — only its state — so the sidebar never learned that a maximized window
+  now owned its area, and the strike listener was never installed. Fullscreen
+  worked because mutter emits `in-fullscreen-changed`; maximize had no such
+  signal. Watching `notify::maximized-horizontally` / `-vertically` per window
+  was added as a workaround, but it is fragile.
+- **The listener kept losing its handlers.** `connectObject(this)` shares one
+  owner across every handler installed on `global.stage`; a single
+  `disconnectObject(this)` from unrelated drag code silently removed the strike
+  listener too. Giving it its own owner helped, but the same trap is easy to hit
+  again.
+- **Three interacting thresholds were impossible to tune sanely.** Distance,
+  minimum speed and reaction window fought each other: a short window paired
+  with a long distance made the gesture physically unreachable, while a long
+  window made any slow drift register.
+
+**Current behaviour:** the whole feature is parked behind a flag. `_strikeOnly()`
+and `_fullscreen_hidden()` return `false` unconditionally and `_armBumpWatch()`
+returns immediately, so **fullscreen and maximized windows use the same
+proximity reveal as everything else** — park the pointer at the edge for
+`edge-trigger-delay` milliseconds and the sidebar slides in. The implementation
+is still in the source, so it can be re-armed by restoring those three
+functions.
+
+The related settings (*Reveal in Fullscreen on Edge Bump*, bump distance, speed
+and reaction window) are still present in Preferences but **have no effect**
+while the feature is parked.
+
+### JS changes need a shell restart
+
+GNOME 51 imports `extension.js` once per process (`await import(...)`, with the
+comment *"Extensions can only be imported once"*) and hard-codes
+`ReloadExtension` to `NOT_SUPPORTED`. Disabling and re-enabling the extension
+does **not** pick up code changes — only `stylesheet.css` reloads. Log out and
+back in on Wayland. The same applies to a newly installed extension's UUID,
+which is only discovered at startup. This cost several rounds of "it didn't
+change anything" while building the fork.
+
+### Other rough edges
+
 - **Icon row placement is hard-coded** to the thumbnail's bottom-left corner.
   Right-edge and bottom-strip panel positions are not specially handled, so the
   row keeps the same corner there rather than mirroring.
-- **`expose/` is a separate, unbuilt experiment.** The `expose/` directory in
-  this repository is an Exposé-style overview extension that the Makefile does
-  not build or install. Its `shell-version` was bumped to 51 for consistency but
-  it has not been tested.
+- **The extension UUID changed** to `stage-manager-51@hutao75` for this fork, so
+  it can coexist with the upstream extension. The settings schema is unchanged,
+  so preferences carry over.
+- **`shell-version` lists both `50` and `51`.** The code targets 51, but the
+  `shexli` checker used by extensions.gnome.org rejects any version above 50 as
+  "implausible future release"; listing 50 as well keeps the package acceptable
+  to it. This is a workaround for the validator, not a claim of 50 support.
+- **`expose/` is a separate, unbuilt experiment.** The `expose/` directory is an
+  Exposé-style overview extension that the Makefile does not build or install.
+  Its `shell-version` was bumped to 51 for consistency but it has not been
+  tested.
 
 ## Testing
 
