@@ -2164,11 +2164,38 @@ class StageSidebar {
     /** Bring one window to the front. mutter switches to its workspace itself,
      *  so no window is ever moved between workspaces here. */
     _activateWindow(win) {
-        if (win.minimized) win.unminimize();
+        this._restoreWindow(win);
         win.activate(global.get_current_time());
         if (this._effectiveAutoHide()) this._scheduleHide();
         this._scheduleRefresh();
     }
+    /** Unminimize `win` according to the restore-animation setting.
+     *
+     *  The animation itself is mutter's unminimize effect — its curve and
+     *  duration are not ours to change, and they already follow the desktop's
+     *  Reduce Animation toggle. What this decides is only *whether* it plays:
+     *
+     *    'always'    — always leave mutter's restore in place.
+     *    'minimized' — animate a window restored from minimized; a window that
+     *                  was already mapped just comes forward.
+     *    'never'     — restore instantly by skipping mutter's effect.
+     *
+     *  SkipNextEffect() is the shell's own switch for this (see Main.wm).
+     */
+    _restoreWindow(win) {
+        if (!win)
+            return;
+        const mode = this._settings.get_string('restore-animation');
+        if (!win.minimized)
+            return;
+        if (mode === 'never') {
+            const actor = win.get_compositor_private?.();
+            if (actor)
+                Main.wm.skipNextEffect(actor);
+        }
+        win.unminimize();
+    }
+
 
     /** Show "+N" for stages beyond MAX_GROUPS instead of dropping them silently.
      *  Not pushed to `_cards` — it's a label, not a hover/bell-curve target. */
@@ -4028,6 +4055,19 @@ class ArcSidebar {
         });
     }
 
+    /** Same contract as StageSidebar._restoreWindow(): mutter's unminimize
+     *  effect, played or skipped according to the restore-animation setting. */
+    _restoreWindow(win) {
+        if (!win || !win.minimized)
+            return;
+        if (this._settings.get_string('restore-animation') === 'never') {
+            const actor = win.get_compositor_private?.();
+            if (actor)
+                Main.wm.skipNextEffect(actor);
+        }
+        win.unminimize();
+    }
+
     _activateGroup(group, focusWin = null) {
         const tracker = Shell.WindowTracker.get_default();
         const focused = global.display.get_focus_window();
@@ -4050,7 +4090,7 @@ class ArcSidebar {
         });
 
         group.windows.forEach(win => {
-            if (win.minimized) win.unminimize();
+            this._restoreWindow(win);
             const app = tracker.get_window_app(win);
             if (app) {
                 const state = this._groupStates.get(app.get_id());

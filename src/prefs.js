@@ -151,6 +151,36 @@ export default class StageManagerPreferences extends ExtensionPreferences {
         modeRow.add_suffix(modeDropdown);
         contentGroup.add(modeRow);
 
+        // Restore animation: whether a window coming forward from a card
+        // animates, and for which windows. The curve itself is mutter's.
+        const animKeys = ['always', 'minimized', 'never'];
+        const animLabels = [
+            _('Always'),
+            _('Minimized windows only'),
+            _('Never'),
+        ];
+        const animRow = new Adw.ActionRow({
+            title: _('Window Restore Animation'),
+            subtitle: _('Animate windows brought forward from a card. The curve follows the desktop’s animation settings.'),
+        });
+        const animDropdown = new Gtk.DropDown({
+            model: Gtk.StringList.new(animLabels),
+            valign: Gtk.Align.CENTER,
+        });
+        const setAnimSelection = () => {
+            const i = animKeys.indexOf(settings.get_string('restore-animation'));
+            if (i >= 0 && animDropdown.get_selected() !== i)
+                animDropdown.set_selected(i);
+        };
+        setAnimSelection();
+        animDropdown.connect('notify::selected', () => {
+            settings.set_string('restore-animation', animKeys[animDropdown.get_selected()] ?? 'minimized');
+        });
+        const animSyncId = settings.connect('changed::restore-animation', setAnimSelection);
+        animDropdown.connect('destroy', () => settings.disconnect(animSyncId));
+        animRow.add_suffix(animDropdown);
+        contentGroup.add(animRow);
+
         const iconSwitch = new Adw.SwitchRow({
             title: _('Show App Icons'),
             subtitle: _('Display app icon below each thumbnail'),

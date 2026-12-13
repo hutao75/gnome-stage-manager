@@ -312,6 +312,48 @@ test('#11 leaving fullscreen restores the sidebar when auto-hide is off', () => 
     assert.equal(sidebar._visible, true, 'still visible after leaving fullscreen');
 });
 
+/* ═══ restore animation: whether a window animates coming forward ════ */
+
+function restoreHarness(mode) {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'restore-animation': mode }));
+    Main.wm.skippedEffects = [];
+    return sidebar;
+}
+
+test('restore animation "always": a restored window keeps mutter’s effect', () => {
+    const sidebar = restoreHarness('always');
+    const win = new FakeWindow('firefox', { minimized: true, actor: makeWindowActor() });
+    sidebar._restoreWindow(win);
+    assert.equal(win.minimized, false, 'the window must still be restored');
+    assert.equal(Main.wm.skippedEffects.length, 0, 'no effect may be skipped');
+});
+
+test('restore animation "never": the effect is skipped', () => {
+    const sidebar = restoreHarness('never');
+    const actor = makeWindowActor();
+    const win = new FakeWindow('firefox', { minimized: true, actor });
+    sidebar._restoreWindow(win);
+    assert.equal(win.minimized, false, 'the window must still be restored');
+    assert.deepEqual(Main.wm.skippedEffects, [actor],
+        'mutter’s restore effect must be skipped for this actor');
+});
+
+test('restore animation "minimized": a window already mapped comes forward without one', () => {
+    const sidebar = restoreHarness('minimized');
+    const actor = makeWindowActor();
+    const win = new FakeWindow('firefox', { minimized: false, actor });
+    sidebar._restoreWindow(win);
+    assert.equal(Main.wm.skippedEffects.length, 0,
+        'nothing to restore, so no effect is skipped');
+    assert.equal(win.minimized, false);
+});
+
+test('the restore mode defaults to animating only minimized windows', () => {
+    const sidebar = makeSidebar(makeSettings());
+    assert.equal(sidebar._settings.get_string('restore-animation'), 'minimized');
+});
+
 /* ═══ #4: the edge trigger is only live when it is needed ═══════════ */
 
 test('#4 the edge trigger is hidden while the sidebar is on screen', () => {

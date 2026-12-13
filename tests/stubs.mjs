@@ -498,6 +498,9 @@ export const Main = {
     },
     wm: {
         addKeybinding: () => 1, removeKeybinding: () => {},
+        // windowManager.js: actors whose next restore effect should be skipped.
+        skippedEffects: [],
+        skipNextEffect(actor) { this.skippedEffects.push(actor); },
         // windowManager.js: move the window and follow it, as one animated switch.
         moves: [],
         actionMoveWindow(win, ws) {
@@ -544,6 +547,7 @@ const DEFAULTS = {
     'edge-trigger-delay': 250,
     'show-app-icons': true,
     'icon-size': 22,
+    'restore-animation': 'minimized',
     'fullscreen-hot-edge': false,
     'fullscreen-bump-distance': 120,
     'fullscreen-bump-speed': 0.5,

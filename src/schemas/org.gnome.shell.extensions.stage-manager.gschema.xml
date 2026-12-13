@@ -42,6 +42,17 @@
             <description>Width of the stage manager sidebar in pixels.</description>
         </key>
 
+        <key name="restore-animation" type="s">
+            <default>'minimized'</default>
+            <choices>
+                <choice value="always"/>
+                <choice value="minimized"/>
+                <choice value="never"/>
+            </choices>
+            <summary>Window Restore Animation</summary>
+            <description>When a window is brought forward from a card, whether it animates into place. 'always' uses the window's native restore animation every time; 'minimized' (default) only when the window had to be unminimized, so a window that was merely behind others appears instantly instead of flying across the screen; 'never' activates windows without any restore animation. The curve and duration are mutter's own and always follow the desktop's Reduce Animation setting.</description>
+        </key>
+
         <key name="animation-duration" type="i">
             <default>250</default>
             <range min="0" max="1000"/>
