@@ -61,7 +61,9 @@ class FakeActor {
     set_style_class_name(n) { this.styleClass = n; }
     set_opacity(o) { this.opacity = o; }
     set_scale() {}
-    ease() {}
+    // Recorded, not run: tests call finish() to jump an animation to its end.
+    ease(props) { this._ease = props; }
+    finish() { this._ease?.onComplete?.(); }
     remove_all_transitions() {}
     show() { this.visible = true; }
     hide() { this.visible = false; }

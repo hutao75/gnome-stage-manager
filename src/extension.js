@@ -44,6 +44,9 @@ const BUMP_STEP_CAP = 15;     // px
 const BUMP_MAX_SAMPLES = 64;
 // How close to the physical edge the pointer has to end up for a strike to count.
 const BUMP_EDGE_TOLERANCE = 12;
+// How long the card → window fly-in takes. Matches mutter's own restore
+// animation so handing over to the real window at the end is seamless.
+const FLY_IN_MS = 250;
 const COVER_CHECK_MS = 120;   // a maximize or a drag ends in a burst of signals; check once
 /* Edge-bump ("strike") reveal for fullscreen and maximized windows.
  *
@@ -506,6 +509,8 @@ class StageSidebar {
         this._disconnectCardSigs();
         this._cancelAppDrag();
         this._killAppDragGhost();
+        // A fly-in clone outlives the sidebar otherwise, frozen mid-flight.
+        this._destroyFlyIn();
         // Then preview + card content (cards live inside _box).
         this._destroyPreview();
         this._safeDestroyContent();
@@ -2155,7 +2160,7 @@ class StageSidebar {
         this._wireCardEvents(card, thumb, windows, idx);
         this._cardSig(card, 'button-release-event', () => {
             this._destroyPreview();
-            this._activateWindow(win);
+            this._activateWindow(win, card);
             return Clutter.EVENT_STOP;
         });
         return card;
@@ -2163,7 +2168,100 @@ class StageSidebar {
 
     /** Bring one window to the front. mutter switches to its workspace itself,
      *  so no window is ever moved between workspaces here. */
-    _activateWindow(win) {
+    // ── Card → window fly-in ────────────────────────────────────────────
+
+    /** Animate a live copy of `win` from `sourceRect` to where the window will
+     *  actually sit, then hand over to the real window.
+     *
+     *  mutter only knows how to restore a window *from its dock icon*; there is
+     *  no way to tell it "come from this card". So the flight is drawn here: a
+     *  Clutter.Clone of the window actor is parked over the card, eased to the
+     *  window's target frame, and the real window is revealed at the end.
+     *
+     *  The clone is a live view, so it shows the window even while it is still
+     *  minimized — which is exactly the state it is being restored from.
+     *
+     *  Returns true if a flight was started (the caller then defers activation
+     *  to the animation's completion). */
+    _flyInFromCard(win, sourceRect) {
+        const actor = win.get_compositor_private?.();
+        if (!actor || !sourceRect)
+            return false;
+
+        // The window's own final geometry. get_frame_rect() is logical, the
+        // clone and the stage work in stage/physical pixels, so scale up.
+        const fr = win.get_frame_rect();
+        if (!(fr.width > 0) || !(fr.height > 0))
+            return false;
+        const sf = this._scaleFactor;
+        const target = {
+            x: fr.x * sf, y: fr.y * sf,
+            width: fr.width * sf, height: fr.height * sf,
+        };
+
+        const clone = new Clutter.Clone({ source: actor, reactive: false });
+        clone.set_size(Math.round(target.width), Math.round(target.height));
+
+        // Start at the card's rectangle, squashed into it.
+        const scaleX = sourceRect.width / target.width;
+        const scaleY = sourceRect.height / target.height;
+        clone.set_scale(scaleX, scaleY);
+        clone.set_position(sourceRect.x, sourceRect.y);
+        clone.set_pivot_point(0, 0);
+
+        Main.uiGroup.add_child(clone);
+        if (Main.uiGroup.set_child_above_sibling)
+            Main.uiGroup.set_child_above_sibling(clone, null);
+
+        this._flyInClone = clone;
+        clone.ease({
+            x: target.x, y: target.y,
+            scale_x: 1, scale_y: 1,
+            duration: this._animMs(FLY_IN_MS),
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onComplete: () => {
+                this._destroyFlyIn();
+                this._finishActivation(win);
+            },
+        });
+        return true;
+    }
+
+    _finishActivation(win) {
+        // Reveal the real window under the clone that just landed on it.
+        if (win.minimized)
+            win.unminimize();
+        win.activate(global.get_current_time());
+        if (this._effectiveAutoHide()) this._scheduleHide();
+        this._scheduleRefresh();
+    }
+
+    /** Undo an in-flight fly-in: drop the clone and put the sidebar back. */
+    _destroyFlyIn() {
+        if (!this._flyInClone) return;
+        this._flyInClone.remove_all_transitions?.();
+        this._flyInClone.destroy();
+        this._flyInClone = null;
+    }
+
+    /** Screen rectangle of a card's thumbnail, in stage pixels — where a
+     *  fly-in starts. Falls back to the card itself if it has no thumbnail. */
+    _cardSourceRect(card) {
+        const actor = card?._thumb?.get_parent?.() ?? card;
+        if (!actor || !actor.get_transformed_position)
+            return null;
+        const [x, y] = actor.get_transformed_position();
+        const [w, h] = actor.get_transformed_size();
+        if (!(w > 0) || !(h > 0))
+            return null;
+        return { x, y, width: w, height: h };
+    }
+
+    _activateWindow(win, card = null) {
+        // A flight from the card is what the user asked for; it restores the
+        // window itself, so the plain restore path is skipped when it starts.
+        if (this._flyInFromCard(win, this._cardSourceRect(card)))
+            return;
         this._restoreWindow(win);
         win.activate(global.get_current_time());
         if (this._effectiveAutoHide()) this._scheduleHide();
@@ -3463,7 +3561,7 @@ class ArcSidebar {
                 // A click always brings the group forward; fanning is what
                 // HOVER is for. Fanning on first click meant clicking a group
                 // only rearranged the sidebar instead of switching to it.
-                this._activateGroup(group, win);
+                this._activateGroup(group, win, card.get_parent()?.get_parent?.() ?? null);
                 return Clutter.EVENT_STOP;
             });
 
@@ -3582,7 +3680,7 @@ class ArcSidebar {
                 if (!this._drag) return Clutter.EVENT_STOP;   // the drag poll already resolved this press
                 this._cancelDrag();
                 if (i > 0) { group.windows.splice(i, 1); group.windows.unshift(win); }
-                this._activateGroup(group, win);
+                this._activateGroup(group, win, container);
                 return Clutter.EVENT_STOP;
             });
 
@@ -4068,7 +4166,60 @@ class ArcSidebar {
         win.unminimize();
     }
 
-    _activateGroup(group, focusWin = null) {
+    /** Arc's card → window flight. Same idea as the Stack sidebar's: a live
+     *  clone of the window is parked over the card and eased to the window's
+     *  own frame, because mutter can only restore a window from its dock icon. */
+    _flyInFromCard(win, sourceRect) {
+        const actor = win?.get_compositor_private?.();
+        if (!actor || !sourceRect)
+            return false;
+        const fr = win.get_frame_rect();
+        if (!(fr.width > 0) || !(fr.height > 0))
+            return false;
+        const sf = this._scaleFactor;
+        const tw = fr.width * sf;
+        const th = fr.height * sf;
+
+        const clone = new Clutter.Clone({ source: actor, reactive: false });
+        clone.set_size(Math.round(tw), Math.round(th));
+        clone.set_scale(sourceRect.width / tw, sourceRect.height / th);
+        clone.set_position(sourceRect.x, sourceRect.y);
+        clone.set_pivot_point(0, 0);
+        Main.uiGroup.add_child(clone);
+
+        this._flyInClone = clone;
+        clone.ease({
+            x: fr.x * sf, y: fr.y * sf,
+            scale_x: 1, scale_y: 1,
+            duration: this._animMs(FLY_IN_MS),
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onComplete: () => {
+                this._destroyFlyIn();
+                if (win.minimized)
+                    win.unminimize();
+                win.activate(global.get_current_time());
+            },
+        });
+        return true;
+    }
+
+    _destroyFlyIn() {
+        if (!this._flyInClone) return;
+        this._flyInClone.remove_all_transitions?.();
+        this._flyInClone.destroy();
+        this._flyInClone = null;
+    }
+
+    /** Screen rectangle of an Arc card — where its fly-in starts. */
+    _cardSourceRect(card) {
+        if (!card || !card.get_transformed_position)
+            return null;
+        const [x, y] = card.get_transformed_position();
+        const [w, h] = card.get_transformed_size();
+        return (w > 0 && h > 0) ? { x, y, width: w, height: h } : null;
+    }
+
+    _activateGroup(group, focusWin = null, card = null) {
         const tracker = Shell.WindowTracker.get_default();
         const focused = global.display.get_focus_window();
         if (focused) {
@@ -4107,9 +4258,15 @@ class ArcSidebar {
             const last = this._groupStates.get(id)?.lastFocused;
             if (!target && group.windows.includes(last)) target = last;
         });
-        (target ?? group.windows[0])?.activate(global.get_current_time());
+        target ??= group.windows[0];
 
-        this._hidePanel();
+        // Fly the window in from the card it was picked from, then hand over.
+        if (this._flyInFromCard(target, this._cardSourceRect(card)))
+            this._hidePanel();
+        else {
+            target?.activate(global.get_current_time());
+            this._hidePanel();
+        }
     }
 
     _onCardPress(container, group, event) {

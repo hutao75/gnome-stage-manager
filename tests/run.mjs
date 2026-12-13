@@ -354,6 +354,67 @@ test('the restore mode defaults to animating only minimized windows', () => {
     assert.equal(sidebar._settings.get_string('restore-animation'), 'minimized');
 });
 
+/* ═══ card → window fly-in ═══════════════════════════════════════════ */
+
+test('clicking a card flies the window in from the card, not from the dock', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'animation-duration': 200 }));
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    const win = new FakeWindow('firefox', { minimized: true, actor: makeWindowActor() });
+    const rect = { x: 20, y: 300, width: 160, height: 100 };
+
+    const started = sidebar._flyInFromCard(win, rect);
+    assert.equal(started, true, 'a cloneable window must start a flight');
+    assert.ok(sidebar._flyInClone, 'the clone is what flies across the screen');
+    assert.equal(sidebar._flyInClone.x, rect.x, 'it starts where the card is');
+    assert.equal(sidebar._flyInClone.y, rect.y);
+});
+
+test('the fly-in does not activate the window until it lands', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    const win = new FakeWindow('firefox', { minimized: true, actor: makeWindowActor() });
+
+    sidebar._flyInFromCard(win, { x: 0, y: 0, width: 100, height: 60 });
+    assert.equal(win.minimized, true, 'still minimized while the clone is in flight');
+    assert.equal(win.activated, 0, 'not activated until the animation completes');
+});
+
+test('the window is revealed and the clone removed once the flight lands', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    const win = new FakeWindow('firefox', { minimized: true, actor: makeWindowActor() });
+
+    sidebar._flyInFromCard(win, { x: 10, y: 20, width: 100, height: 60 });
+    const clone = sidebar._flyInClone;
+    assert.ok(clone, 'precondition: a clone is in flight');
+
+    clone.finish();     // land it
+    assert.equal(win.minimized, false, 'the real window is restored on landing');
+    assert.equal(win.activated, 1, 'and activated right there');
+    assert.equal(sidebar._flyInClone, null, 'the clone must not be left behind');
+});
+
+test('a window with no compositor actor falls back instead of flying', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    const win = new FakeWindow('firefox', { minimized: true });   // no actor
+    assert.equal(sidebar._flyInFromCard(win, { x: 0, y: 0, width: 10, height: 10 }), false,
+        'nothing to clone, so the plain restore path must be used');
+});
+
+test('a missing card rectangle falls back instead of flying', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    const win = new FakeWindow('firefox', { minimized: true, actor: makeWindowActor() });
+    assert.equal(sidebar._flyInFromCard(win, null), false);
+});
+
 /* ═══ #4: the edge trigger is only live when it is needed ═══════════ */
 
 test('#4 the edge trigger is hidden while the sidebar is on screen', () => {
