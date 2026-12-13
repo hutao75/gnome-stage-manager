@@ -2347,6 +2347,33 @@ class StageSidebar {
 
     _safeDestroyContent() {
         if (!this._box) return;
+        // Cards that are going away fade out on their own before being
+        // destroyed: a refresh used to wipe the column instantly, so a closed
+        // window's card vanished between one frame and the next.
+        const doomed = [];
+        for (const child of this._box.get_children()) {
+            if (this._cards.includes(child)) doomed.push(child);
+        }
+        if (doomed.length > 0 && !this._REDUCED_MOTION) {
+            for (const card of doomed) {
+                card.remove_all_transitions();
+                // Detach from the layout list first so the survivors take its
+                // place immediately, then fade the ghost out in place.
+                this._box.remove_child(card);
+                Main.uiGroup.add_child(card);
+                if (card.get_transformed_position && card.set_position) {
+                    const [gx, gy] = card.get_transformed_position();
+                    card.set_position(gx, gy);
+                }
+                card.ease({
+                    opacity: 0,
+                    scale_x: 0.92, scale_y: 0.92,
+                    duration: this._animMs(200),
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                    onComplete: () => card.destroy(),
+                });
+            }
+        }
         _nullCloneSources(this._box);
         this._box.destroy_all_children();
     }
@@ -2678,15 +2705,14 @@ class StageSidebar {
             const isFront = (i === 0);
             const layerOpacity = isFront ? 255 : Math.max(140, 210 - i * 30);
 
-            // clip_to_allocation is what actually rounds the window content: the
-            // clone inside is a full rectangle, and only clipping to a rounded
-            // allocation makes its corners transparent too.
+            // The corner radius is applied by wrapping the clone in a rounded
+            // container: St rounds an actor's own background and clips its child
+            // to that painted area, which is what gives the window content its
+            // rounded corners. See _makeRoundedThumb().
             const radius = Math.round(this._settings.get_int('thumb-radius') * sf);
             const layer = new St.Widget({
                 reactive: false,
-                clip_to_allocation: true,
                 style_class: this._cls(isFront ? 'stage-thumb-layer' : 'stage-thumb-layer-back'),
-                style: radius > 0 ? `border-radius: ${radius}px;` : null,
                 opacity: layerOpacity,
             });
             layer.set_size(tw, th);
@@ -2697,10 +2723,28 @@ class StageSidebar {
                 content.set_position(
                     Math.round((tw - content.width) / 2),
                     Math.round((th - content.height) / 2));
-                layer.add_child(content);
+
+                if (radius > 0) {
+                    // A St.Bin paints its own rounded background and clips the
+                    // child to exactly that painted shape — the only way St
+                    // gives a live window clone rounded corners. The 1/255 alpha
+                    // is enough to be painted (and therefore clip) while being
+                    // invisible over the wallpaper.
+                    const round = new St.Bin({
+                        x_align: Clutter.ActorAlign.FILL,
+                        y_align: Clutter.ActorAlign.FILL,
+                        child: content,
+                        style: `border-radius: ${radius}px; background-color: rgba(0, 0, 0, 0.004);`,
+                    });
+                    round.set_size(tw, th);
+                    layer.add_child(round);
+                } else {
+                    layer.add_child(content);
+                }
             } else {
                 this._addIconFallback(layer, win, tw, th);
             }
+
 
             container.add_child(layer);
         }

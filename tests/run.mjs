@@ -448,14 +448,15 @@ test('thumbnails round their corners by the configured radius', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings({ 'thumb-radius': 16 }));
     sidebar._scaleFactor = 1;
-    const win = new FakeWindow('firefox');
+    const win = new FakeWindow('firefox', { actor: makeWindowActor() });
     const thumb = sidebar._makeStackedThumb([win]);
     const layer = thumb.get_children()[0];
 
-    assert.ok(layer.style && layer.style.includes('border-radius: 16px'),
-        `expected a 16px radius, got ${layer.style}`);
-    assert.equal(layer.clip_to_allocation, true,
-        'without clipping the window content keeps square corners');
+    // The clone is wrapped in a St.Bin whose rounded background clips it.
+    const rounded = layer.get_children()[0];
+    assert.ok(rounded?.style && rounded.style.includes('border-radius: 16px'),
+        `expected a 16px radius, got ${rounded?.style}`);
+    assert.ok(rounded.child, 'the window clone must sit inside the rounded bin');
 });
 
 test('a zero radius leaves the corners square', () => {
