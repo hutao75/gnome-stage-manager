@@ -455,6 +455,7 @@ export function resetHarness() {
     windowGroup.clear();
     Main.actionMode = Shell.ActionMode.NORMAL;
     Main.wm.moves = [];
+    Main.panel.statusArea.quickSettings.addedIndicators = [];
     clock.reset();
     focusedWindow = null;
 }
@@ -481,7 +482,16 @@ export const Shell = {
 };
 
 export const Main = {
-    panel: { height: 32 },
+    panel: {
+        height: 32,
+        // Quick Settings: where the toggle indicator is registered.
+        statusArea: {
+            quickSettings: {
+                addedIndicators: [],
+                addExternalIndicator(el) { this.addedIndicators.push(el); },
+            },
+        },
+    },
     layoutManager: {
         // Single 1080p monitor by default; setMonitors() swaps in a multi-head
         // arrangement so index-handling bugs can't hide behind "index 0 is the
@@ -552,6 +562,7 @@ const DEFAULTS = {
     'auto-hide-delay': 800,
     'edge-trigger-width': 4,
     'edge-trigger-delay': 250,
+    'enabled': true,
     'show-app-icons': true,
     'icon-size': 22,
     'icon-shadow': true,
@@ -605,6 +616,7 @@ export function makeSettings(overrides = {}) {
         get_strv: k => values[k],
         set: (k, v) => { values[k] = v; em.emit(`changed::${k}`); },
         set_string: (k, v) => { values[k] = v; em.emit(`changed::${k}`); },
+        set_boolean: (k, v) => { values[k] = v; em.emit(`changed::${k}`); },
         connect: (s, cb) => em.connect(s, cb),
         disconnect: id => em.disconnect(id),
         connectObject: (s, cb, t) => em.connectObject(s, cb, t),
@@ -655,4 +667,57 @@ export function installGlobals() {
         get_pointer: () => pointerPos,
         get_current_time: () => ++winSeq,
     };
+}
+
+/* ── GObject / Quick Settings shims ──────────────────────────────────── */
+
+/** Minimal GObject.registerClass: wrap the constructor so `new` runs the
+ *  GObject-style `_init()` the class actually defines. */
+export const GObject = {
+    registerClass: cls => class extends cls {
+        constructor(...args) {
+            super();
+            // GObject instantiates through _init(), never through constructor().
+            const init = this._init;
+            if (typeof init === 'function')
+                init.apply(this, args);
+        }
+    },
+};
+
+/** Minimal QuickToggle: a checked property and the notify::checked signal. */
+export class QuickToggle extends FakeActor {
+    constructor(params = {}) {
+        super();
+        this.checked = false;
+        this.title = params.title;
+        this.iconName = params.iconName;
+        this.toggleMode = params.toggleMode;
+    }
+
+    // GObject classes built with registerClass call _init(), not constructor().
+    _init(params = {}) {
+        this.checked = false;
+        this.title = params.title;
+        this.iconName = params.iconName;
+        this.toggleMode = params.toggleMode;
+    }
+
+    set_checked(v) {
+        if (this.checked === v) return;
+        this.checked = v;
+        this.emit('notify::checked');
+    }
+}
+
+/** Minimal SystemIndicator: just holds the quick settings items. */
+export class SystemIndicator extends FakeActor {
+    constructor() {
+        super();
+        this.quickSettingsItems = [];
+    }
+
+    _init() {
+        this.quickSettingsItems = [];
+    }
 }

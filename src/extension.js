@@ -2,6 +2,7 @@
  * Stage Manager — macOS-style window grouping sidebar for GNOME Shell (51, ESM).
  */
 
+import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
@@ -10,6 +11,7 @@ import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Extension, gettext as _, ngettext } from 'resource:///org/gnome/shell/extensions/extension.js';
+import { QuickToggle, SystemIndicator } from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
 
 // Stage coordinates are PHYSICAL pixels, so every logical length below (and
@@ -4885,6 +4887,57 @@ class ArcSidebar {
 
 // ─── Main ───────────────────────────────────────────────────────────────────
 
+/** Quick Settings toggle that drives the `enabled` master switch. */
+const StageManagerToggle = GObject.registerClass(
+class StageManagerToggle extends QuickToggle {
+    _init(settings) {
+        super._init({
+            title: _('Stage Manager'),
+            iconName: 'view-paged-symbolic',
+            toggleMode: true,
+        });
+        this._settings = settings;
+        this._syncing = false;
+
+        this.connect('notify::checked', () => {
+            if (this._syncing) return;
+            this._settings.set_boolean('enabled', this.checked);
+        });
+
+        this._settingsSignal = this._settings.connect('changed::enabled', () => {
+            this._syncing = true;
+            this.checked = this._settings.get_boolean('enabled');
+            this._syncing = false;
+        });
+        this.checked = this._settings.get_boolean('enabled');
+    }
+
+    destroy() {
+        if (this._settingsSignal) {
+            this._settings.disconnect(this._settingsSignal);
+            this._settingsSignal = null;
+        }
+        this._settings = null;
+        super.destroy();
+    }
+});
+
+/** The indicator that hosts the toggle in the Quick Settings grid. */
+const StageManagerIndicator = GObject.registerClass(
+class StageManagerIndicator extends SystemIndicator {
+    _init(settings) {
+        super._init();
+        this._toggle = new StageManagerToggle(settings);
+        this.quickSettingsItems.push(this._toggle);
+    }
+
+    destroy() {
+        this.quickSettingsItems.forEach(item => item.destroy());
+        this.quickSettingsItems = [];
+        super.destroy();
+    }
+});
+
 export default class StageManagerExtension extends Extension {
     enable() {
         this._sigSources = new Set();
@@ -4897,9 +4950,33 @@ export default class StageManagerExtension extends Extension {
         // Arc peeks once per login, not after every unlock: the shell disables
         // and re-enables extensions around the lock screen, and this instance
         // (unlike the sidebar) survives that.
-        this._buildActiveSidebar(!this._peekedThisSession, saved.side);
+        this._savedSide = saved.side;
+        this._peekPending = !this._peekedThisSession;
         this._peekedThisSession = true;
         this._sig(this._settings, 'changed::sidebar-layout', () => this._swapSidebar());
+
+        // Master switch: when off the sidebar draws nothing and puts no window
+        // away, but the extension stays loaded so the toggle can bring it back.
+        // The switch is read first: building the sidebar unconditionally and
+        // then tearing it down would flash it on screen at login.
+        this._toggleIndicator = new StageManagerIndicator(this._settings);
+        Main.panel.statusArea.quickSettings.addExternalIndicator(this._toggleIndicator);
+
+        this._sig(this._settings, 'changed::enabled', () => this._syncEnabled());
+        this._syncEnabled();
+    }
+
+    /** Start or stop the sidebar according to the master switch. */
+    _syncEnabled() {
+        const on = this._settings?.get_boolean('enabled') ?? true;
+        if (on && !this._side) {
+            this._buildActiveSidebar(this._peekPending ?? false, this._savedSide ?? null);
+            this._peekPending = false;
+            this._savedSide = null;
+        } else if (!on && this._side) {
+            this._side.disable();
+            this._side = null;
+        }
     }
 
     /** Fold the two deprecated maximize switches into maximize-behavior once.
@@ -4941,6 +5018,8 @@ export default class StageManagerExtension extends Extension {
         if (this._max) this._max.disable();
         this._side = null;
         this._max = null;
+        this._toggleIndicator?.destroy();
+        this._toggleIndicator = null;
         this._sigSources.forEach(o => o.disconnectObject(this));
         this._sigSources.clear();
         this._settings = null;

@@ -157,6 +157,12 @@
             <description>Size of the app icons in the sidebar, in logical pixels.</description>
         </key>
 
+        <key name="enabled" type="b">
+            <default>true</default>
+            <summary>Stage Manager Enabled</summary>
+            <description>Master switch for the sidebar. Turned off, the extension keeps running but draws nothing and puts no windows away — the Quick Settings toggle (and this key) bring it back without reloading the extension.</description>
+        </key>
+
         <key name="sidebar-mode" type="s">
             <default>'groups'</default>
             <summary>Sidebar Mode</summary>

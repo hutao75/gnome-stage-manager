@@ -8,7 +8,7 @@ msgstr ""
 "Project-Id-Version: Stage Manager 2.1.1\n"
 "Report-Msgid-Bugs-To: https://github.com/itsdigvijaysing/gnome-stage-manager/"
 "issues\n"
-"POT-Creation-Date: 2026-12-13 13:23+0800\n"
+"POT-Creation-Date: 2026-12-19 10:38+0800\n"
 "PO-Revision-Date: 2026-12-12 23:23+0800\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -18,237 +18,254 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: src/extension.js:2789
+#: src/extension.js:2801
 #, javascript-format
 msgid "Workspace %d (current)"
 msgstr "工作区 %d（当前）"
 
-#: src/extension.js:2790
+#: src/extension.js:2802
 #, javascript-format
 msgid "Workspace %d"
 msgstr "工作区 %d"
 
-#: src/extension.js:2798
+#: src/extension.js:2810
 #, javascript-format
 msgid "%d window"
 msgid_plural "%d windows"
 msgstr[0] "%d 个窗口"
 
-#: src/extension.js:3019
+#: src/extension.js:3031
 msgid "Application"
 msgstr "应用程序"
 
-#: src/extension.js:3039
+#: src/extension.js:3051
 #, javascript-format
 msgid "%d window (minimized)"
 msgid_plural "%d windows (minimized)"
 msgstr[0] "%d 个窗口（已最小化）"
 
+#: src/extension.js:4895 src/prefs.js:32 src/prefs.js:475
+msgid "Stage Manager"
+msgstr "舞台调度"
+
 #: src/prefs.js:22
 msgid "Behavior"
 msgstr "行为"
 
-#: src/prefs.js:31
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:210
+#: src/prefs.js:33
+msgid "Also available from the Quick Settings menu."
+msgstr "也可以在 Quick Settings 菜单里切换。"
+
+#: src/prefs.js:37
+#, fuzzy
+msgid "Enabled"
+msgstr "未设置"
+
+#: src/prefs.js:38
+msgid "Turn the sidebar off without disabling the extension"
+msgstr "关闭侧栏，但不卸载扩展"
+
+#: src/prefs.js:44
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:216
 msgid "Sidebar Layout"
 msgstr "侧栏布局"
 
-#: src/prefs.js:32
+#: src/prefs.js:45
 msgid ""
 "Stack = vertical list of cards (default). Arc = full carousel arrangement."
 msgstr "堆叠 = 卡片的垂直列表（默认）。弧形 = 完整的轮播排列。"
 
-#: src/prefs.js:45
+#: src/prefs.js:58
 msgid "Stack"
 msgstr "堆叠"
 
-#: src/prefs.js:46
+#: src/prefs.js:59
 msgid "Arc"
 msgstr "弧形"
 
-#: src/prefs.js:65
+#: src/prefs.js:78
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:13
 msgid "Maximize Behaviour"
 msgstr "最大化行为"
 
-#: src/prefs.js:66
+#: src/prefs.js:79
 msgid "What happens when a window is maximized"
 msgstr "窗口最大化时执行的操作"
 
-#: src/prefs.js:73
+#: src/prefs.js:86
 msgid "When a Window Is Maximized"
 msgstr "窗口最大化时"
 
-#: src/prefs.js:74
+#: src/prefs.js:87
 msgid "Unmaximizing always returns the window, whatever this is set to"
 msgstr "无论此处的设置如何，取消最大化总会把窗口放回原处"
 
-#: src/prefs.js:78
+#: src/prefs.js:91
 msgid "Do nothing"
 msgstr "不做任何事"
 
-#: src/prefs.js:79
+#: src/prefs.js:92
 msgid "Move it to a new workspace"
 msgstr "移到新的工作区"
 
-#: src/prefs.js:80
+#: src/prefs.js:93
 msgid "Give it its own stage (In Stack Mode)"
 msgstr "给它单独一个舞台（堆叠模式）"
 
-#: src/prefs.js:95
+#: src/prefs.js:108
 msgid "Stage Manager Sidebar"
 msgstr "舞台调度侧栏"
 
-#: src/prefs.js:96
+#: src/prefs.js:109
 msgid "Thumbnail cards for your inactive stages, at the screen edge"
 msgstr "在屏幕边缘为未激活的舞台显示缩略图卡片"
 
-#: src/prefs.js:103
+#: src/prefs.js:116
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:65
 msgid "Auto-hide Sidebar"
 msgstr "自动隐藏侧栏"
 
-#: src/prefs.js:104
+#: src/prefs.js:117
 msgid ""
 "Off = shown, stepping aside when a window covers it (macOS default). On = "
 "hover to reveal."
 msgstr "关闭 = 保持显示，被窗口遮挡时让开（macOS 默认）。开启 = 悬停才显示。"
 
-#: src/prefs.js:111
+#: src/prefs.js:124
 msgid "Reserve Space for Sidebar"
 msgstr "为侧栏预留空间"
 
-#: src/prefs.js:112
+#: src/prefs.js:125
 msgid ""
 "Maximized windows stop at the sidebar instead of being covered. Needs auto-"
 "hide off."
 msgstr "最大化窗口停在侧栏边缘而不会被遮挡。需要关闭自动隐藏。"
 
-#: src/prefs.js:122
+#: src/prefs.js:135
 msgid "Sidebar Content"
 msgstr "侧栏内容"
 
-#: src/prefs.js:123 src/prefs.js:326 src/prefs.js:434
+#: src/prefs.js:136 src/prefs.js:339 src/prefs.js:447
 msgid "Stack layout only"
 msgstr "仅堆叠布局"
 
-#: src/prefs.js:129
+#: src/prefs.js:142
 msgid "Card Grouping"
 msgstr "卡片分组方式"
 
-#: src/prefs.js:130
+#: src/prefs.js:143
 msgid ""
 "Groups = Stage Manager (swap), Apps = per-app (focus), Workspaces, All "
 "Windows"
 msgstr "分组 = 舞台调度（切换舞台），应用 = 按应用聚焦，工作区，全部窗口"
 
-#: src/prefs.js:134
+#: src/prefs.js:147
 msgid "Groups (Stage Manager)"
 msgstr "分组（舞台调度）"
 
-#: src/prefs.js:135
+#: src/prefs.js:148
 msgid "Apps (per-app focus)"
 msgstr "应用（按应用聚焦）"
 
-#: src/prefs.js:136
+#: src/prefs.js:149
 msgid "Workspaces"
 msgstr "工作区"
 
-#: src/prefs.js:137
+#: src/prefs.js:150
 msgid "All Windows (every workspace)"
 msgstr "全部窗口（所有工作区）"
 
-#: src/prefs.js:158
+#: src/prefs.js:171
 msgid "Always"
 msgstr "始终"
 
-#: src/prefs.js:159
+#: src/prefs.js:172
 msgid "Minimized windows only"
 msgstr "仅最小化窗口"
 
-#: src/prefs.js:160
+#: src/prefs.js:173
 msgid "Never"
 msgstr "从不"
 
-#: src/prefs.js:163
+#: src/prefs.js:176
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:52
 msgid "Window Restore Animation"
 msgstr "窗口还原动画"
 
-#: src/prefs.js:164
+#: src/prefs.js:177
 msgid ""
 "Animate windows brought forward from a card. The curve follows the desktop’s "
 "animation settings."
 msgstr ""
 
-#: src/prefs.js:185
+#: src/prefs.js:198
 msgid "Show App Icons"
 msgstr "显示应用图标"
 
-#: src/prefs.js:186
+#: src/prefs.js:199
 msgid "Display app icon below each thumbnail"
 msgstr "在每张缩略图左下角显示应用图标"
 
-#: src/prefs.js:192
+#: src/prefs.js:205
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:156
 msgid "App Icon Size"
 msgstr "应用图标大小"
 
-#: src/prefs.js:192
+#: src/prefs.js:205
 msgid "Pixels"
 msgstr "像素"
 
-#: src/prefs.js:196
+#: src/prefs.js:209
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:149
 msgid "Icon Shadow"
 msgstr "图标阴影"
 
-#: src/prefs.js:197
+#: src/prefs.js:210
 msgid ""
 "Soft drop shadow under the app icons, so they stay readable on bright "
 "backgrounds"
 msgstr "在应用图标下方添加柔和阴影，使其在明亮背景上依然清晰"
 
-#: src/prefs.js:203
+#: src/prefs.js:216
 msgid "Show Window Count Badge"
 msgstr "显示窗口数量标记"
 
-#: src/prefs.js:204
+#: src/prefs.js:217
 msgid "Show number of windows on group thumbnails"
 msgstr "在分组缩略图上显示窗口数量"
 
-#: src/prefs.js:210
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:188
+#: src/prefs.js:223
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:194
 msgid "Show Current Workspace"
 msgstr "显示当前工作区"
 
-#: src/prefs.js:211
+#: src/prefs.js:224
 msgid "In workspace mode, also show the current workspace card"
 msgstr "在工作区模式下也显示当前工作区的卡片"
 
-#: src/prefs.js:218
+#: src/prefs.js:231
 msgid "Smart Visibility"
 msgstr "智能显示"
 
-#: src/prefs.js:219
+#: src/prefs.js:232
 msgid "Automatically show the sidebar based on desktop state"
 msgstr "根据桌面状态自动显示侧栏"
 
-#: src/prefs.js:224
+#: src/prefs.js:237
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:83
 msgid "Show on Empty Desktop"
 msgstr "空桌面时显示"
 
-#: src/prefs.js:225
+#: src/prefs.js:238
 msgid ""
 "Always show sidebar when all windows on the current workspace are minimized"
 msgstr "当前工作区的所有窗口都最小化时始终显示侧栏"
 
-#: src/prefs.js:232
+#: src/prefs.js:245
 msgid "Hide When a Window Covers It"
 msgstr "窗口遮挡时隐藏"
 
-#: src/prefs.js:233
+#: src/prefs.js:246
 msgid ""
 "The sidebar slides out while a window sits under it, so that window stays "
 "clickable. Reveal it from the screen edge."
@@ -256,272 +273,272 @@ msgstr ""
 "窗口位于侧栏下方时侧栏会滑出隐藏，使该窗口保持可点击。把指针移到屏幕边缘即可"
 "唤出。"
 
-#: src/prefs.js:240
+#: src/prefs.js:253
 msgid "Park Stage on Desktop Click"
 msgstr "点击桌面时收起舞台"
 
-#: src/prefs.js:241
+#: src/prefs.js:254
 msgid ""
 "Clicking the empty desktop minimizes the current stage into one card (Groups "
 "mode)"
 msgstr "点击空白桌面会把当前舞台最小化收成一张卡片（分组模式）"
 
-#: src/prefs.js:249
+#: src/prefs.js:262
 msgid "Shortcuts"
 msgstr "快捷键"
 
-#: src/prefs.js:250
+#: src/prefs.js:263
 msgid ""
 "No shortcut is set by default. Click Set to choose one — it takes effect "
 "immediately, no restart needed."
 msgstr "默认未设置快捷键。点击“设置”选择一个——立即生效，无需重启。"
 
-#: src/prefs.js:255
+#: src/prefs.js:268
 msgid "Toggle Sidebar"
 msgstr "显示/隐藏侧栏"
 
-#: src/prefs.js:256
+#: src/prefs.js:269
 msgid "Reveal or hide the sidebar without moving the mouse to the screen edge"
 msgstr "无需把鼠标移到屏幕边缘即可显示或隐藏侧栏"
 
-#: src/prefs.js:258
+#: src/prefs.js:271
 msgid "Show Desktop"
 msgstr "显示桌面"
 
-#: src/prefs.js:259
+#: src/prefs.js:272
 msgid ""
 "Reveal the wallpaper by parking the current stage or minimizing every window"
 msgstr "通过收起当前舞台或最小化所有窗口来显示壁纸"
 
-#: src/prefs.js:261
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:333
+#: src/prefs.js:274
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:339
 msgid "Arc: Next Card"
 msgstr "弧形：下一张卡片"
 
-#: src/prefs.js:261
+#: src/prefs.js:274
 msgid "Move the arc carousel to the next card"
 msgstr "把弧形轮播移到下一张卡片"
 
-#: src/prefs.js:263
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:339
+#: src/prefs.js:276
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:345
 msgid "Arc: Previous Card"
 msgstr "弧形：上一张卡片"
 
-#: src/prefs.js:263
+#: src/prefs.js:276
 msgid "Move the arc carousel to the previous card"
 msgstr "把弧形轮播移到上一张卡片"
 
-#: src/prefs.js:265
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:345
+#: src/prefs.js:278
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:351
 msgid "Arc: Activate Card"
 msgstr "弧形：激活卡片"
 
-#: src/prefs.js:265
+#: src/prefs.js:278
 msgid "Activate the front card of the arc carousel"
 msgstr "激活弧形轮播最前面的卡片"
 
-#: src/prefs.js:267
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:351
+#: src/prefs.js:280
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:357
 msgid "Arc: Close Front Window"
 msgstr "弧形：关闭最前面的窗口"
 
-#: src/prefs.js:267
+#: src/prefs.js:280
 msgid "Close the front window of the arc carousel's front card"
 msgstr "关闭弧形轮播最前卡片中的前台窗口"
 
-#: src/prefs.js:271
+#: src/prefs.js:284
 msgid "Appearance"
 msgstr "外观"
 
-#: src/prefs.js:276
+#: src/prefs.js:289
 msgid "Dimensions"
 msgstr "尺寸"
 
-#: src/prefs.js:280
+#: src/prefs.js:293
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:41
 msgid "Sidebar Width"
 msgstr "侧栏宽度"
 
-#: src/prefs.js:280
+#: src/prefs.js:293
 msgid "Width in pixels"
 msgstr "宽度（像素）"
 
-#: src/prefs.js:282
+#: src/prefs.js:295
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:103
 msgid "Edge Trigger Width"
 msgstr "边缘触发宽度"
 
-#: src/prefs.js:282
+#: src/prefs.js:295
 msgid "Hot zone at screen edge (pixels)"
 msgstr "屏幕边缘的热区宽度（像素）"
 
-#: src/prefs.js:284
+#: src/prefs.js:297
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:137
 msgid "Edge Trigger Delay"
 msgstr "边缘触发延迟"
 
-#: src/prefs.js:285
+#: src/prefs.js:298
 msgid ""
 "Pointer must rest on the edge this long before the sidebar opens (ms, 0 = "
 "instant)"
 msgstr "指针需在边缘停留多久才打开侧栏（毫秒，0 表示立即）"
 
-#: src/prefs.js:291
+#: src/prefs.js:304
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:109
 msgid "Reveal in Fullscreen on Edge Bump"
 msgstr "全屏/最大化时撞击边缘唤起"
 
-#: src/prefs.js:292
+#: src/prefs.js:305
 msgid ""
 "While fullscreen, bump the pointer into the edge to bring the sidebar up"
 msgstr "全屏或最大化时，把指针撞向屏幕边缘即可唤出侧栏"
 
-#: src/prefs.js:297
+#: src/prefs.js:310
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:116
 msgid "Edge Bump Distance"
 msgstr "边缘撞击距离"
 
-#: src/prefs.js:298
+#: src/prefs.js:311
 msgid ""
 "Pixels the pointer must push into the edge; only movement towards the edge "
 "counts"
 msgstr "指针需向边缘推入的像素数；只有朝边缘方向的移动才计入"
 
-#: src/prefs.js:301
+#: src/prefs.js:314
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:130
 msgid "Edge Bump Reaction Window"
 msgstr "边缘撞击反应窗口"
 
-#: src/prefs.js:302
+#: src/prefs.js:315
 msgid "How long the push stays relevant (ms); raise it for a trackpad"
 msgstr "推力保持有效的时长（毫秒）；触控板建议调大"
 
-#: src/prefs.js:305
+#: src/prefs.js:318
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:123
 msgid "Edge Bump Speed"
 msgstr "边缘撞击速度"
 
-#: src/prefs.js:306
+#: src/prefs.js:319
 msgid ""
 "Minimum px/ms. A slow shove towards the edge is ignored; a flick is not."
 msgstr "最低速度（像素/毫秒）。缓慢推动边缘不会触发，快速甩入才会。"
 
-#: src/prefs.js:325
+#: src/prefs.js:338
 msgid "Stack Layout"
 msgstr "堆叠布局"
 
-#: src/prefs.js:332 src/prefs.js:359
+#: src/prefs.js:345 src/prefs.js:372
 msgid "Panel Position"
 msgstr "面板位置"
 
-#: src/prefs.js:333
+#: src/prefs.js:346
 msgid ""
 "Screen edge the stack sidebar attaches to. Bottom lays the cards out as a "
 "horizontal strip."
 msgstr "堆叠侧栏依附的屏幕边缘。选择“下”时卡片会以横向条状排列。"
 
-#: src/prefs.js:336 src/prefs.js:363
+#: src/prefs.js:349 src/prefs.js:376
 msgid "Left"
 msgstr "左"
 
-#: src/prefs.js:336 src/prefs.js:363
+#: src/prefs.js:349 src/prefs.js:376
 msgid "Right"
 msgstr "右"
 
-#: src/prefs.js:336 src/prefs.js:363
+#: src/prefs.js:349 src/prefs.js:376
 msgid "Bottom"
 msgstr "下"
 
-#: src/prefs.js:352
+#: src/prefs.js:365
 msgid "Arc Layout"
 msgstr "弧形布局"
 
-#: src/prefs.js:353
+#: src/prefs.js:366
 msgid "Arc layout only"
 msgstr "仅弧形布局"
 
-#: src/prefs.js:360
+#: src/prefs.js:373
 msgid "Screen edge the arc carousel attaches to"
 msgstr "弧形轮播依附的屏幕边缘"
 
-#: src/prefs.js:378
+#: src/prefs.js:391
 msgid "Persistent Mode"
 msgstr "常驻模式"
 
-#: src/prefs.js:379
+#: src/prefs.js:392
 msgid "Keep the arc carousel shown whenever no window overlaps its area"
 msgstr "没有窗口遮挡时保持弧形轮播显示"
 
-#: src/prefs.js:385
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:217
+#: src/prefs.js:398
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:223
 msgid "Arc Angle Step"
 msgstr "弧形角度间隔"
 
-#: src/prefs.js:385
+#: src/prefs.js:398
 msgid "Degrees between cards (8-30)"
 msgstr "卡片间的角度（8-30）"
 
-#: src/prefs.js:387
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:258
+#: src/prefs.js:400
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:264
 msgid "Arc Card Scale"
 msgstr "弧形卡片缩放"
 
-#: src/prefs.js:387
+#: src/prefs.js:400
 msgid "Card size percentage (50-150)"
 msgstr "卡片尺寸百分比（50-150）"
 
-#: src/prefs.js:389
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:265
+#: src/prefs.js:402
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:271
 msgid "Arc Scroll Speed"
 msgstr "弧形滚动速度"
 
-#: src/prefs.js:389
+#: src/prefs.js:402
 msgid "Momentum-scroll speed (1-20)"
 msgstr "惯性滚动速度（1-20）"
 
-#: src/prefs.js:391
+#: src/prefs.js:404
 msgid "Hover Fan Delay"
 msgstr "悬停展开延迟"
 
-#: src/prefs.js:391
+#: src/prefs.js:404
 msgid ""
 "Milliseconds to hover a group before it fans out (0 = never, fan only on "
 "click or scroll)"
 msgstr "悬停多久后展开分组（毫秒，0 表示不自动展开，仅在点击或滚动时展开）"
 
-#: src/prefs.js:394
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:278
+#: src/prefs.js:407
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:284
 msgid "Hold Expanded Group"
 msgstr "保持展开分组"
 
-#: src/prefs.js:395
+#: src/prefs.js:408
 msgid "Keep a group expanded briefly after the pointer leaves it"
 msgstr "指针离开后让分组短暂保持展开"
 
-#: src/prefs.js:401
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:285
+#: src/prefs.js:414
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:291
 msgid "Expanded Group Hold Delay"
 msgstr "展开分组保持时长"
 
-#: src/prefs.js:401
+#: src/prefs.js:414
 msgid "Milliseconds to keep a group expanded after leaving (0 = instant)"
 msgstr "离开后分组保持展开的毫秒数（0 表示立即收起）"
 
-#: src/prefs.js:405
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:291
+#: src/prefs.js:418
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:297
 msgid "Hide Active Card"
 msgstr "隐藏当前卡片"
 
-#: src/prefs.js:406
+#: src/prefs.js:419
 msgid "Hide the card or group that contains the focused window"
 msgstr "隐藏包含当前焦点窗口的卡片或分组"
 
-#: src/prefs.js:412
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:297
+#: src/prefs.js:425
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:303
 msgid "Keep Windows Visible"
 msgstr "保持窗口可见"
 
-#: src/prefs.js:413
+#: src/prefs.js:426
 msgid ""
 "Keep previous windows visible when a new window opens. When off, opening a "
 "window minimizes the others so only the newest shows."
@@ -529,219 +546,215 @@ msgstr ""
 "打开新窗口时保持之前的窗口可见。关闭后，打开窗口会把其它窗口最小化，只显示最"
 "新的窗口。"
 
-#: src/prefs.js:419
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:303
+#: src/prefs.js:432
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:309
 msgid "Show in Overview"
 msgstr "在概览中显示"
 
-#: src/prefs.js:420
+#: src/prefs.js:433
 msgid "Show the sidebar while the GNOME overview is active"
 msgstr "GNOME 概览打开时也显示侧栏"
 
-#: src/prefs.js:426
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:309
+#: src/prefs.js:439
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:315
 msgid "Merge Apps Opened From Overview"
 msgstr "合并从概览打开的应用"
 
-#: src/prefs.js:427
+#: src/prefs.js:440
 msgid ""
 "Join a new app opened from the overview to the active card/group (if any)"
 msgstr "把从概览打开的新应用并入当前激活的卡片/分组（若有）"
 
-#: src/prefs.js:434
+#: src/prefs.js:447
 msgid "Cards"
 msgstr "卡片"
 
-#: src/prefs.js:439
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:169
+#: src/prefs.js:452
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:175
 msgid "Card Base Scale"
 msgstr "卡片基础缩放"
 
-#: src/prefs.js:439
+#: src/prefs.js:452
 msgid "Default card size percentage (40-100)"
 msgstr "默认卡片尺寸百分比（40-100）"
 
-#: src/prefs.js:441
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:176
+#: src/prefs.js:454
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:182
 msgid "Perspective Angle"
 msgstr "透视角度"
 
-#: src/prefs.js:441
+#: src/prefs.js:454
 msgid "3D rotation in degrees (0 = flat)"
 msgstr "3D 旋转角度（0 表示平整）"
 
-#: src/prefs.js:443
+#: src/prefs.js:456
 msgid "Animation"
 msgstr "动画"
 
-#: src/prefs.js:450
+#: src/prefs.js:463
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:59
 msgid "Animation Duration"
 msgstr "动画时长"
 
-#: src/prefs.js:450
+#: src/prefs.js:463
 msgid "Slide speed in milliseconds"
 msgstr "滑动速度（毫秒）"
 
-#: src/prefs.js:453
+#: src/prefs.js:466
 msgid "Hide Delay"
 msgstr "隐藏延迟"
 
-#: src/prefs.js:453
+#: src/prefs.js:466
 msgid "Delay before hiding after mouse leaves (ms)"
 msgstr "鼠标离开后延迟多久隐藏（毫秒）"
 
-#: src/prefs.js:457
+#: src/prefs.js:470
 msgid "About"
 msgstr "关于"
 
-#: src/prefs.js:462
-msgid "Stage Manager"
-msgstr "舞台调度"
-
-#: src/prefs.js:466
+#: src/prefs.js:479
 msgid "Version"
 msgstr "版本"
 
-#: src/prefs.js:472
+#: src/prefs.js:485
 msgid "GNOME Shell"
 msgstr "GNOME Shell"
 
-#: src/prefs.js:478
+#: src/prefs.js:491
 msgid "Session Type"
 msgstr "会话类型"
 
-#: src/prefs.js:479 src/prefs.js:746
+#: src/prefs.js:492 src/prefs.js:759
 msgid "unknown"
 msgstr "未知"
 
-#: src/prefs.js:487
+#: src/prefs.js:500
 msgid "Project"
 msgstr "项目"
 
-#: src/prefs.js:488
+#: src/prefs.js:501
 msgid "Source code, issue tracker and releases on GitHub"
 msgstr "在 GitHub 上查看源代码、问题追踪与发布版本"
 
-#: src/prefs.js:492
+#: src/prefs.js:505
 msgid "Repository"
 msgstr "仓库"
 
-#: src/prefs.js:493
+#: src/prefs.js:506
 msgid "Browse the source, licence and changelog"
 msgstr "浏览源代码、许可证与更新日志"
 
-#: src/prefs.js:493 src/prefs.js:495
+#: src/prefs.js:506 src/prefs.js:508
 msgid "Open"
 msgstr "打开"
 
-#: src/prefs.js:494
+#: src/prefs.js:507
 msgid "Report an Issue"
 msgstr "报告问题"
 
-#: src/prefs.js:495
+#: src/prefs.js:508
 msgid "Bug reports and feature requests"
 msgstr "错误报告与功能建议"
 
-#: src/prefs.js:499
+#: src/prefs.js:512
 msgid "Extension Logs"
 msgstr "扩展日志"
 
-#: src/prefs.js:500
+#: src/prefs.js:513
 msgid "Recent errors from this extension (for bug reports)"
 msgstr "此扩展最近的错误（用于提交问题报告）"
 
-#: src/prefs.js:505
+#: src/prefs.js:518
 msgid "Show Logs"
 msgstr "显示日志"
 
-#: src/prefs.js:506
+#: src/prefs.js:519
 msgid "The journal is read only when you ask for it"
 msgstr "只有在你请求时才会读取系统日志"
 
-#: src/prefs.js:509 src/prefs.js:571
+#: src/prefs.js:522 src/prefs.js:584
 msgid "Show"
 msgstr "显示"
 
-#: src/prefs.js:536
+#: src/prefs.js:549
 msgid "Press Refresh to load recent log messages."
 msgstr "点击“刷新”以载入最近的日志。"
 
-#: src/prefs.js:539
+#: src/prefs.js:552
 msgid "Refresh Logs"
 msgstr "刷新日志"
 
-#: src/prefs.js:541
+#: src/prefs.js:554
 msgid "Refresh"
 msgstr "刷新"
 
-#: src/prefs.js:549
+#: src/prefs.js:562
 msgid "Copy Logs"
 msgstr "复制日志"
 
-#: src/prefs.js:551
+#: src/prefs.js:564
 msgid "Copy to Clipboard"
 msgstr "复制到剪贴板"
 
-#: src/prefs.js:571
+#: src/prefs.js:584
 msgid "Hide"
 msgstr "隐藏"
 
-#: src/prefs.js:577 src/prefs.js:587 src/prefs.js:615
+#: src/prefs.js:590 src/prefs.js:600 src/prefs.js:628
 msgid "Reset"
 msgstr "重置"
 
-#: src/prefs.js:578
+#: src/prefs.js:591
 msgid "Return every Stage Manager preference to its default"
 msgstr "把所有舞台调度设置恢复为默认值"
 
-#: src/prefs.js:583
+#: src/prefs.js:596
 msgid "Reset All Settings"
 msgstr "重置所有设置"
 
-#: src/prefs.js:584
+#: src/prefs.js:597
 msgid "Layout, sidebar, cards, shortcuts and merged groups"
 msgstr "布局、侧栏、卡片、快捷键与已合并的分组"
 
-#: src/prefs.js:611
+#: src/prefs.js:624
 msgid "Reset All Settings?"
 msgstr "重置所有设置？"
 
-#: src/prefs.js:612
+#: src/prefs.js:625
 msgid ""
 "Every preference returns to its default, including merged groups and "
 "keyboard shortcuts. This cannot be undone."
 msgstr "所有设置恢复为默认值，包括已合并的分组与快捷键。此操作无法撤销。"
 
-#: src/prefs.js:614 src/prefs.js:711
+#: src/prefs.js:627 src/prefs.js:724
 msgid "Cancel"
 msgstr "取消"
 
-#: src/prefs.js:667
+#: src/prefs.js:680
 msgid "Disabled"
 msgstr "未设置"
 
-#: src/prefs.js:679
+#: src/prefs.js:692
 msgid "Set"
 msgstr "设置"
 
-#: src/prefs.js:687
+#: src/prefs.js:700
 msgid "Clear shortcut"
 msgstr "清除快捷键"
 
-#: src/prefs.js:702 src/prefs.js:708
+#: src/prefs.js:715 src/prefs.js:721
 msgid "Press shortcut"
 msgstr "按下快捷键"
 
-#: src/prefs.js:703 src/prefs.js:709
+#: src/prefs.js:716 src/prefs.js:722
 msgid "Press the key combination you want to use, or Escape to cancel."
 msgstr "按下你想使用的组合键，或按 Esc 取消。"
 
-#: src/prefs.js:762
+#: src/prefs.js:775
 msgid "Could not load logs. Run manually:"
 msgstr "无法载入日志。请手动运行："
 
-#: src/prefs.js:771
+#: src/prefs.js:784
 msgid "No recent logs found."
 msgstr "未找到最近的日志。"
 
@@ -947,10 +960,22 @@ msgid "Size of the app icons in the sidebar, in logical pixels."
 msgstr "侧栏中应用图标的大小（逻辑像素）。"
 
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:162
+#, fuzzy
+msgid "Stage Manager Enabled"
+msgstr "舞台调度"
+
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:163
+msgid ""
+"Master switch for the sidebar. Turned off, the extension keeps running but "
+"draws nothing and puts no windows away — the Quick Settings toggle (and this "
+"key) bring it back without reloading the extension."
+msgstr ""
+
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:168
 msgid "Sidebar Mode"
 msgstr "侧栏模式"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:163
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:169
 msgid ""
 "What to show in sidebar cards. 'groups' = stage manager (swap groups), "
 "'apps' = per-app (just focus), 'workspaces' = other workspaces, 'all-"
@@ -960,44 +985,44 @@ msgstr ""
 "焦），'workspaces' = 其它工作区，'all-windows' = 所有工作区的每个窗口（点击即"
 "激活）。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:170
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:176
 msgid ""
 "Default card scale percentage (40-100). Cards grow on hover with a bell "
 "curve effect."
 msgstr "默认卡片缩放百分比（40-100）。卡片在悬停时以钟形曲线效果放大。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:177
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:183
 msgid "Y-axis rotation in degrees for the 3D perspective effect on cards."
 msgstr "卡片 3D 透视效果的 Y 轴旋转角度。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:182
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:188
 msgid "Show Group Window Count"
 msgstr "显示分组窗口数量"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:183
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:189
 msgid ""
 "Show a window count badge on thumbnails when a group has multiple windows."
 msgstr "分组包含多个窗口时，在缩略图上显示窗口数量标记。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:189
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:195
 msgid "In workspace mode, also show the current workspace card in the sidebar."
 msgstr "在工作区模式下，同时在侧栏显示当前工作区的卡片。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:194
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:200
 msgid "Toggle Sidebar Shortcut"
 msgstr "显示/隐藏侧栏快捷键"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:195
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:201
 msgid ""
 "Keyboard shortcut to toggle the stage sidebar visibility. Empty array means "
 "no shortcut is bound."
 msgstr "显示/隐藏舞台侧栏的快捷键。数组为空表示未绑定快捷键。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:200
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:206
 msgid "Show Desktop Shortcut"
 msgstr "显示桌面快捷键"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:201
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:207
 msgid ""
 "Keyboard shortcut to reveal the desktop by parking the current stage (Stack, "
 "groups mode) or minimizing every window (other modes and the Arc layout). "
@@ -1006,25 +1031,25 @@ msgstr ""
 "显示桌面的快捷键：收起当前舞台（堆叠布局、分组模式）或最小化所有窗口（其它模"
 "式与弧形布局）。数组为空表示未绑定快捷键。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:211
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:217
 msgid ""
 "Vertical stack (default) or a full carousel arc layout — see arc-panel-"
 "position for which edge it attaches to."
 msgstr ""
 "垂直堆叠（默认）或完整的弧形轮播布局——依附哪条屏幕边缘见 arc-panel-position。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:218
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:224
 msgid ""
 "Degrees between adjacent cards when sidebar-layout is 'arc'. Smaller values "
 "show more cards at once."
 msgstr ""
 "sidebar-layout 为 'arc' 时相邻卡片的夹角（度）。数值越小同时显示的卡片越多。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:223
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:229
 msgid "App Merge Map (internal)"
 msgstr "应用合并映射（内部）"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:224
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:230
 msgid ""
 "Internal JSON map of appId to merge-group key, used by the 'apps' sidebar-"
 "mode's drag-to-merge feature. Not intended for manual editing."
@@ -1032,11 +1057,11 @@ msgstr ""
 "内部 JSON 映射：appId 到合并分组键，供 'apps' 侧栏模式的拖拽合并功能使用。请"
 "勿手动编辑。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:234
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:240
 msgid "Stack Panel Position"
 msgstr "堆叠面板位置"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:235
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:241
 msgid ""
 "Screen edge the Stack sidebar is attached to. On \"bottom\" the cards lay "
 "out as a horizontal strip and sidebar-width becomes the strip's height."
@@ -1044,37 +1069,37 @@ msgstr ""
 "堆叠侧栏依附的屏幕边缘。选择 \"bottom\" 时卡片以横向条状排列，sidebar-width "
 "表示该条的厚度。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:245
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:251
 msgid "Arc Panel Position"
 msgstr "弧形面板位置"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:246
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:252
 msgid "Screen edge the arc sidebar carousel is attached to."
 msgstr "弧形侧栏轮播依附的屏幕边缘。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:251
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:257
 msgid "Arc Persistent Mode"
 msgstr "弧形常驻模式"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:252
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:258
 msgid ""
 "Keep the arc sidebar shown whenever no window overlaps its area, instead of "
 "only on hover."
 msgstr "没有窗口遮挡时保持弧形侧栏显示，而不是仅在悬停时显示。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:259
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:265
 msgid "Card size percentage for the arc sidebar carousel."
 msgstr "弧形侧栏轮播的卡片尺寸百分比。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:266
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:272
 msgid "Momentum-scroll speed for the arc sidebar carousel."
 msgstr "弧形侧栏轮播的惯性滚动速度。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:272
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:278
 msgid "Arc Hover Fan Delay"
 msgstr "弧形悬停展开延迟"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:273
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:279
 msgid ""
 "How long (milliseconds) the pointer must rest on a group before its windows "
 "fan out in the sidebar. Clicking a group always switches to it instead, so "
@@ -1083,7 +1108,7 @@ msgstr ""
 "指针需在分组上停留多少毫秒后，其窗口才在侧栏中展开。点击分组总是切换到它，所"
 "以这是查看分组内部唯一的方式。0 表示禁用悬停展开。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:279
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:285
 msgid ""
 "When enabled, a group expanded on hover or click stays expanded for the hold "
 "delay after the pointer leaves, before collapsing. When disabled, it "
@@ -1092,19 +1117,19 @@ msgstr ""
 "开启后，因悬停或点击而展开的分组在指针离开后会保持展开一段时间再收起。关闭后"
 "立即收起。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:286
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:292
 msgid ""
 "How long (milliseconds) an expanded group stays expanded after the pointer "
 "leaves it, when the hold toggle is enabled."
 msgstr "保持展开开关开启时，展开的分组在指针离开后继续保持展开的时长（毫秒）。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:292
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:298
 msgid ""
 "Hide the card (or group) that contains the currently focused window from the "
 "arc sidebar."
 msgstr "在弧形侧栏中隐藏包含当前焦点窗口的那张卡片（或分组）。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:298
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:304
 msgid ""
 "Keep previous windows visible when a new window opens (windows stack). When "
 "disabled, opening a new window minimizes the others so only the newest "
@@ -1113,13 +1138,13 @@ msgstr ""
 "打开新窗口时保持之前的窗口可见（窗口堆叠）。关闭后，打开新窗口会把其它窗口最"
 "小化，只显示最新的窗口。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:304
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:310
 msgid ""
 "Show the arc sidebar while the GNOME overview is active. When disabled, the "
 "sidebar hides during the overview."
 msgstr "GNOME 概览打开时也显示弧形侧栏。关闭后，概览期间侧栏会隐藏。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:310
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:316
 msgid ""
 "When an application is opened from the overview and an active card/group "
 "exists, join the new window to that active group instead of giving it its "
@@ -1128,11 +1153,11 @@ msgstr ""
 "当从概览打开应用且存在激活的卡片/分组时，把新窗口并入该激活分组，而不是单独成"
 "卡。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:318
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:324
 msgid "Arc Merge Map (deprecated)"
 msgstr "弧形合并映射（已弃用）"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:319
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:325
 msgid ""
 "Internal JSON map of appId to merge-group key for the arc sidebar's drag-to-"
 "merge gesture. Not intended for manual editing."
@@ -1140,11 +1165,11 @@ msgstr ""
 "内部 JSON 映射：appId 到合并分组键，供弧形侧栏的拖拽合并手势使用。请勿手动编"
 "辑。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:327
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:333
 msgid "Arc Order Map (deprecated)"
 msgstr "弧形顺序映射（已弃用）"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:328
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:334
 msgid ""
 "Internal JSON map of merge-group key to display order for the arc sidebar's "
 "drag-to-reorder gesture. Not intended for manual editing."
@@ -1152,19 +1177,19 @@ msgstr ""
 "内部 JSON 映射：合并分组键到显示顺序，供弧形侧栏的拖拽排序手势使用。请勿手动"
 "编辑。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:334
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:340
 msgid "Keyboard shortcut to move the arc carousel to the next card."
 msgstr "把弧形轮播移到下一张卡片的快捷键。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:340
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:346
 msgid "Keyboard shortcut to move the arc carousel to the previous card."
 msgstr "把弧形轮播移到上一张卡片的快捷键。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:346
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:352
 msgid "Keyboard shortcut to activate the front card of the arc carousel."
 msgstr "激活弧形轮播最前卡片的快捷键。"
 
-#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:352
+#: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:358
 msgid ""
 "Keyboard shortcut to close the front window of the arc carousel's front card."
 msgstr "关闭弧形轮播最前卡片中前台窗口的快捷键。"

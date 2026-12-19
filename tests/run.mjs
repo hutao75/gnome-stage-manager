@@ -312,6 +312,66 @@ test('#11 leaving fullscreen restores the sidebar when auto-hide is off', () => 
     assert.equal(sidebar._visible, true, 'still visible after leaving fullscreen');
 });
 
+/* ═══ Quick Settings toggle ══════════════════════════════════════════ */
+
+test('the extension registers a Quick Settings toggle', () => {
+    resetHarness();
+    const settings = makeSettings();
+    Main.panel.statusArea.quickSettings.addedIndicators = [];
+    const ext = new StageManagerExtension();
+    ext.getSettings = () => settings;
+    ext.enable();
+
+    const indicator = Main.panel.statusArea.quickSettings.addedIndicators[0];
+    assert.ok(indicator, 'an indicator must be added to Quick Settings');
+    assert.equal(indicator.quickSettingsItems.length, 1, 'it carries one toggle');
+
+    const toggle = indicator.quickSettingsItems[0];
+    assert.equal(toggle.checked, true, 'checked while the extension is on');
+
+    ext.disable();
+    assert.equal(Main.panel.statusArea.quickSettings.addedIndicators[0]?.quickSettingsItems?.length ?? 0, 0,
+        'the toggle must be removed on disable');
+});
+
+test('the Quick Settings toggle drives the enabled master switch', () => {
+    resetHarness();
+    const settings = makeSettings({ 'enabled': true });
+    const ext = new StageManagerExtension();
+    ext.getSettings = () => settings;
+    ext.enable();
+
+    const toggle = Main.panel.statusArea.quickSettings.addedIndicators[0].quickSettingsItems[0];
+    toggle.set_checked(false);
+    assert.equal(settings.get_boolean('enabled'), false,
+        'unticking the toggle must turn the master switch off');
+    assert.equal(ext._side, null, 'and the sidebar must be torn down');
+
+    toggle.set_checked(true);
+    assert.equal(settings.get_boolean('enabled'), true);
+    assert.ok(ext._side, 'ticking it brings the sidebar back');
+
+    ext.disable();
+});
+
+test('the master switch is a setting, so it survives a restart', () => {
+    resetHarness();
+    const settings = makeSettings({ 'enabled': false });
+    const ext = new StageManagerExtension();
+    ext.getSettings = () => settings;
+    ext.enable();
+
+    assert.ok(!ext._side, 'a disabled master switch builds no sidebar at all');
+    assert.equal(Main.panel.statusArea.quickSettings.addedIndicators.length, 1,
+        'the Quick Settings toggle still exists so it can be turned back on');
+
+    const toggle = Main.panel.statusArea.quickSettings.addedIndicators[0].quickSettingsItems[0];
+    assert.equal(toggle.checked, false);
+    toggle.set_checked(true);
+    assert.ok(ext._side);
+    ext.disable();
+});
+
 /* ═══ restore animation: whether a window animates coming forward ════ */
 
 function restoreHarness(mode) {

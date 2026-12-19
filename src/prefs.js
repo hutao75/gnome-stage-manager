@@ -27,6 +27,19 @@ export default class StageManagerPreferences extends ExtensionPreferences {
         // Sidebar Layout — the single biggest choice in this page, so it gets
         // its own segmented switch at the very top rather than a dropdown
         // buried inside a settings group.
+        // Master switch, the same one the Quick Settings toggle drives.
+        const masterGroup = new Adw.PreferencesGroup({
+            title: _('Stage Manager'),
+            description: _('Also available from the Quick Settings menu.'),
+        });
+        behaviorPage.add(masterGroup);
+        const masterSwitch = new Adw.SwitchRow({
+            title: _('Enabled'),
+            subtitle: _('Turn the sidebar off without disabling the extension'),
+        });
+        settings.bind('enabled', masterSwitch, 'active', Gio.SettingsBindFlags.DEFAULT);
+        masterGroup.add(masterSwitch);
+
         const layoutGroup = new Adw.PreferencesGroup({
             title: _('Sidebar Layout'),
             description: _('Stack = vertical list of cards (default). Arc = full carousel arrangement.'),
