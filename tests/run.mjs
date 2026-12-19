@@ -2011,14 +2011,17 @@ test('the icon row hangs off the thumbnail bottom-left tip and follows icon-size
     const thumb = card._thumb;
     const iconBox = thumb.get_parent().get_children().find(c => c !== thumb);
 
-    // The row is centred on the thumbnail's bottom edge, but clamped at the
-    // body's left edge: hanging outside the actor tree made the pointer "leave"
-    // the panel and hid the sidebar.
-    assert.equal(iconBox.x, 0,
-        'row must not hang outside the thumbnail body — the pointer could not reach it');
+    // The thumbnail's bottom-left corner is the centre of the first icon; the
+    // body is padded by half an icon, so the row stays inside the actor tree
+    // (outside it the pointer could not reach it).
+    assert.equal(iconBox.x, 20, 'first icon must be centred on the thumbnail edge');
     assert.equal(iconBox.y, thumb._frontLayer.height - 20,
         'row must be centred on the thumbnail bottom edge');
     assert.equal(iconBox.get_children()[0].width, 40, 'icon-size must size the texture');
+
+    const body = thumb.get_parent();
+    assert.equal(body.width, thumb.width + 20, 'body grows by half an icon on the left');
+    assert.equal(body.height, thumb.height + 20, 'body grows by half an icon at the bottom');
 });
 
 test('a click with no movement still activates the app (no regression from drag wiring)', () => {

@@ -2471,19 +2471,27 @@ class StageSidebar {
      *  Overlaying instead of stacking below keeps the card as tall as the
      *  thumbnail itself, and the icons read as part of the window preview. */
     _wrapThumb(thumb, apps) {
+        // The icon row hangs half an icon below the thumbnail's bottom edge, so
+        // the body has to be that much taller — otherwise the row is clipped by
+        // the scroll view and only the top half of the icons shows.
+        const sf = this._scaleFactor;
+        const iconPx = Math.round(this._settings.get_int('icon-size') * sf);
+        const hasIcons = !!apps && apps.length > 0;
+        const pad = hasIcons ? Math.round(iconPx / 2) : 0;
         const body = new St.Widget({
             reactive: false,
-            width: thumb.width, height: thumb.height,
+            width: thumb.width + pad,
+            height: thumb.height + pad,
         });
 
-        thumb.set_position(0, 0);
+        // The thumbnail shifts right by the same pad, so the icon row (placed at
+        // the thumbnail's own bottom-left corner) still lands on it.
+        thumb.set_position(pad, 0);
         thumb.set_pivot_point(0.5, 0.5);
         body.add_child(thumb);
 
-        if (apps && apps.length > 0) {
-            const sf = this._scaleFactor;
+        if (hasIcons) {
             const iconLogical = this._settings.get_int('icon-size');
-            const iconPx = Math.round(iconLogical * sf);
             const spacing = Math.round(4 * sf);
 
             // One flat row: the icons are tiled, never overlapping.
@@ -2502,16 +2510,15 @@ class StageSidebar {
             for (const app of apps)
                 iconBox.add_child(app.create_icon_texture(iconLogical));
 
-            // Anchored to the front layer, i.e. the window thumbnail the user
-            // reads as the card: back layers fan to the right and must not
-            // push the row. The thumbnail's bottom-left tip sits on the centre
-            // of the first icon, so the row hangs off that corner — but clamp
-            // at the body's left edge: a row sticking outside the actor tree is
-            // unreachable by the pointer, and moving onto it counts as leaving
-            // the panel, which hid the sidebar.
+            // Anchored to the front layer — the window thumbnail the user reads
+            // as the card. Back layers fan out to the right and must not push
+            // the row. The thumbnail's bottom-left tip sits on the centre of the
+            // first icon; the body is wider and taller by half an icon so the
+            // overhang stays inside the actor tree (outside it the pointer could
+            // not reach the row, and moving onto it looked like leaving the panel).
             const front = thumb._frontLayer;
             const fh = front ? front.height : thumb.height;
-            const x = Math.max(0, -Math.round(iconPx / 2));
+            const x = Math.round(iconPx / 2);
             iconBox.set_position(x, fh - Math.round(iconPx / 2));
             body.add_child(iconBox);
         }
@@ -2636,18 +2643,16 @@ class StageSidebar {
         const tw = Math.round(cw * scale);
         const th = Math.round(ch * scale);
 
-        // The clone is sized to the CONTENT, so its width/height are what the
-        // layout and the previews measure. The actor inside it is full-size, so
-        // the clip keeps only the content rectangle and the source is nudged by
-        // the shadow margin to line that content up with the clone's origin.
+        // Show the window content, not the CSD shadow around it. The clone is
+        // sized to the CONTENT (so its width/height are what the layout and the
+        // icon row measure), then clipped to the content rectangle inside the
+        // actor — whose origin is the actor's top-left, i.e. offset by the
+        // shadow margin. The clip keeps the content's top-left on the clone's
+        // origin, which is what makes the thumbnail and the icon row line up.
         const hasCrop = cx > 0 || cy > 0 || cw < aw || ch < ah;
+        inner.set_size(tw, th);
         if (typeof inner.set_clip === 'function' && hasCrop) {
-            const clipX = Math.round(cx * scale);
-            const clipY = Math.round(cy * scale);
-            inner.set_size(tw, th);
-            inner.set_clip(clipX, clipY, tw, th);
-        } else {
-            inner.set_size(tw, th);
+            inner.set_clip(Math.round(cx * scale), Math.round(cy * scale), tw, th);
         }
 
         // A live clone is sampled from the window's texture with
