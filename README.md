@@ -7,8 +7,8 @@ more macOS-like look than upstream.
 draws each stage as a dark frosted pill; this fork removes that plate entirely,
 so what you see is the window preview itself with a hairline edge and a soft
 shadow. The app icon row hangs off the thumbnail's bottom-left corner
-(macOS's badge placement), and hovering zooms only the thumbnail — the icons
-never shift under the pointer.
+(macOS's badge placement) and tracks that corner through the 3D tilt, while
+hovering zooms only the thumbnail.
 
 Group windows into stages: only one group is on screen at a time, the rest wait
 as stacked thumbnail cards in a sidebar at the screen edge. Click a card to swap
@@ -45,17 +45,43 @@ it usable under GNOME Shell 51.
 - **No dark plate behind the cards.** The card, thumbnail-layer and hover-preview
   backgrounds are transparent. A hairline border and a soft drop shadow keep each
   card readable, but there is no slab behind the window any more.
+- **Floating thumbnails.** Each thumbnail layer casts its own two-layer shadow —
+  a tight contact shadow under the edge plus a wider downward ambient one — so
+  the previews sit off the desktop the way macOS windows do (and the shadow
+  deepens slightly on hover).
 - **Fully opaque cards and icons.** `CARD_REST_OPACITY` went from 190 to 255, so
   windows no longer look washed out at rest.
 - **App icon row on the thumbnail's bottom-left corner.** The thumbnail's
   bottom-left tip lands on the centre of the first icon and the row tiles to the
-  right, instead of a centred strip below the preview.
+  right, instead of a centred strip below the preview. The row lives in the
+  thumbnail's actor tree so it tracks the tilted corner, and is counter-rotated
+  so the icons stay upright.
 - **Adjustable icon size** — a new *App Icon Size* setting (12–48 px) under
   Preferences → Behavior → Sidebar Content. It applies live, without a restart,
   and greys out when *Show App Icons* is off.
 - **Hover only zooms the thumbnail.** The bell-curve scale and the 3D tilt moved
   from the whole card onto the thumbnail, so the card frame and the icon row stay
   perfectly still while the window preview responds.
+- **Click launches the window out of its card.** Pressing a card squishes the
+  thumbnail and releasing springs it back (`EASE_OUT_BACK`); the clicked
+  window's live clone then zooms from the card to its own frame in 300 ms
+  (`EASE_OUT_QUINT`), the macOS Stage Manager gesture. A window that is still
+  on screen is tucked away (minimized with mutter's effect skipped) for the
+  flight so the clone is the only copy visible, then restored on landing.
+- **Thumbnails animate in and out.** A window that opens gets a new card that
+  slides in from the panel edge while fading up, its thumbnail popping from
+  0.9× with a springy `EASE_OUT_BACK` overshoot. A window that closes leaves a
+  ghost card that collapses toward the panel edge (scale 0.86, `EASE_IN_CUBIC`,
+  220 ms) instead of blinking out; cards that were merely rebuilt are swapped
+  silently with no ghost at all. Cards whose slot shifts because a neighbour
+  came or went glide from their old position to the new one (FLIP via the
+  layout pass's `notify::y`/`notify::x`, 300 ms `EASE_OUT_QUINT`).
+- **Groups-mode stage swap, the macOS way.** Clicking a stage card shrinks the
+  outgoing stage's windows back into their own card in the sidebar (240 ms,
+  ease-in) while the incoming stage's windows zoom out of the clicked card —
+  the front one first, the rest staggered 40 ms — and each is restored as its
+  clone lands. Swaps started any other way (dock unminimize, shortcut,
+  maximize promotion) keep the plain minimize/restore path.
 - **Icon drop shadow** — an *Icon Shadow* switch puts a soft shadow under the app
   icons so they stay legible over bright wallpapers.
 - **Smoothed thumbnails.** A window clone samples its texture with
@@ -75,8 +101,12 @@ it usable under GNOME Shell 51.
   a window from its dock icon, so the flight is drawn by the extension: a live
   clone of the window starts at the card's rectangle and eases to the window's
   real position, then the real window is revealed with mutter's restore effect
-  suppressed, so the animation never plays twice. Only windows that were actually
-  minimized fly in — one that was merely behind another just comes forward.
+  suppressed, so the animation never plays twice. The clone lands at the window
+  actor's own position and size (stage pixels, CSD shadow margins included),
+  not at the logical frame rect: native apps used to jump a shadow-margin away
+  when the real window took over, while X11 windows were unaffected. Only
+  windows that were actually minimized fly in — one that was merely behind
+  another just comes forward.
 - **Windows fade in and out.** A new window's card fades in; a closed window's
   card fades out before being destroyed instead of vanishing between frames.
 - **No Workspace headings** in All Windows mode. The cards stand on their own.
@@ -111,6 +141,38 @@ it usable under GNOME Shell 51.
 - `make pack` falls back to `bsdtar` when `zip` is not installed.
 - `make test` works from paths containing non-ASCII characters (the test harness
   used `import.meta.url`'s percent-encoded path).
+
+## Changelog
+
+### 2026-12-19
+
+- **Floating thumbnails.** Every thumbnail layer now casts a two-layer shadow —
+  a tight contact shadow plus a wider ambient one — so the previews sit off the
+  desktop like macOS windows instead of lying flat against it.
+- **App icon badge.** The icon row moved inside the thumbnail's actor tree, so it
+  follows the bottom-left corner through the 3D tilt and the hover zoom, and is
+  counter-rotated to stay upright. The body is padded by half an icon so the
+  overhang is still clickable; the badge sits a quarter icon further right than
+  the bare corner. Fixes the icon row being clipped and pointing the wrong way.
+- **Card press feedback.** Pressing a card squishes its thumbnail to 0.94× and
+  releasing springs it back (`EASE_OUT_BACK`).
+- **Window flies out of its card.** The clicked window's live clone zooms from
+  the card to its own frame in 300 ms (`EASE_OUT_QUINT`) — the macOS Stage
+  Manager gesture. A window still on screen is tucked away for the flight
+  (minimized, mutter's effect skipped), then restored when the clone lands.
+- **Thumbnails animate in and out.** A new card slides in from the panel edge
+  with a springy 0.9× → 1 pop; a closed window's card collapses toward the edge
+  and fades (220 ms) instead of blinking out; and cards whose slot shifts glide
+  to the new position (FLIP, 300 ms `EASE_OUT_QUINT`).
+- **Groups-mode stage swap.** Clicking a stage card shrinks the outgoing
+  stage's windows into their card while the incoming stage's windows zoom out
+  of the clicked card, staggered 40 ms, each restored as its clone lands.
+- **No jump at the end of the fly-in.** The clone's landing point now uses the
+  window actor's own transformed position and size, so client-side-decoration
+  windows (which carry an invisible shadow margin) no longer shift at the end.
+- **Thumbnails are cropped to the window content**, dropping the CSD shadow
+  margin that had made the preview look framed by a wide empty border.
+- **Chinese name** is 台前调度 in the localized UI.
 
 ## Known issues
 

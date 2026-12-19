@@ -109,6 +109,10 @@ class FakeActor {
         const [px, py] = this.parent?.get_transformed_position?.() ?? [0, 0];
         return [px + this.x, py + this.y];
     }
+    // No scale/rotation in the fake, so the transformed size is the allocation.
+    get_transformed_size() {
+        return [this.width, this.height];
+    }
     /** Stage point → this actor's coordinates, as Clutter returns it: [ok, x, y]. */
     transform_stage_point(x, y) {
         const [tx, ty] = this.get_transformed_position();
@@ -122,7 +126,7 @@ class FakeActor {
 
 export const Clutter = {
     ActorAlign: { CENTER: 0, START: 1 },
-    AnimationMode: { EASE_OUT_QUAD: 0, EASE_OUT_CUBIC: 1 },
+    AnimationMode: { EASE_OUT_QUAD: 0, EASE_OUT_CUBIC: 1, EASE_OUT_QUINT: 2, EASE_OUT_BACK: 3, EASE_IN_CUBIC: 4 },
     Orientation: { HORIZONTAL: 0, VERTICAL: 1 },
     // Real Clutter values: SMOOTH must not collide with UP/DOWN or the
     // delta-vs-direction branch in _onScrollEvent() is untested.

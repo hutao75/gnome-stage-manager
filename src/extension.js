@@ -46,9 +46,13 @@ const BUMP_STEP_CAP = 15;     // px
 const BUMP_MAX_SAMPLES = 64;
 // How close to the physical edge the pointer has to end up for a strike to count.
 const BUMP_EDGE_TOLERANCE = 12;
-// How long the card → window fly-in takes. Matches mutter's own restore
-// animation so handing over to the real window at the end is seamless.
-const FLY_IN_MS = 250;
+// How long the card → window fly-in takes. Slightly longer than mutter's own
+// restore so the zoom-out from the card reads as a deliberate, springy motion.
+const FLY_IN_MS = 300;
+// Groups-mode stage swap: how long the outgoing stage takes to shrink back
+// into its card, and the stagger between the incoming stage's windows.
+const SWAP_OUT_MS = 240;
+const SWAP_STAGGER_MS = 40;
 const COVER_CHECK_MS = 120;   // a maximize or a drag ends in a burst of signals; check once
 /* Edge-bump ("strike") reveal for fullscreen and maximized windows.
  *
@@ -377,6 +381,22 @@ class StageSidebar {
         this._expectMinimize = new Set();
         this._expectUnminimize = new Set();
 
+        // In-flight card ↔ window flight clones (see _flyInFromCard and
+        // _animateStageSwap). The front window keeps the single _flyInClone
+        // slot; the rest of a stage's windows ride in _flyInExtras and the
+        // outgoing stage's shrink-away clones in _flyOutClones.
+        this._flyInClone = null;
+        this._flyInExtras = new Set();
+        this._flyOutClones = new Set();
+
+        // Old cards parked on the uiGroup mid-refresh, waiting to hear whether
+        // they were replaced (dropped) or really went away (animated out).
+        this._doomedCards = [];
+        // Stage positions of the outgoing cards by key, for the FLIP glide
+        // (see _glideFromOldSpot): rebuilt cards slide from their old slot to
+        // the new one instead of jumping when a neighbour comes or goes.
+        this._prevCardPos = null;
+
         this._signature = null;     // fingerprint of what is currently rendered
 
         // Chrome registration state — the panel is re-registered when its
@@ -516,6 +536,7 @@ class StageSidebar {
         // Then preview + card content (cards live inside _box).
         this._destroyPreview();
         this._safeDestroyContent();
+        this._settleRemovedCards(true);
         this._cards = [];
         this._groups = [];
         this._activeIds.clear();
@@ -1736,7 +1757,7 @@ class StageSidebar {
         this._syncForceShow();
     }
 
-    _swapToGroup(targetGroup, focusWin = null) {
+    _swapToGroup(targetGroup, focusWin = null, card = null) {
         const ws = this._activeWs();
         if (!targetGroup || targetGroup.ws !== ws) return;
         if (targetGroup.id === this._activeIds.get(ws)) return;
@@ -1744,27 +1765,38 @@ class StageSidebar {
         this._destroyPreview();
 
         const activeGroup = this._getActiveGroup(ws);
-        if (activeGroup) {
-            activeGroup.parkedAt = ++this._parkSeq;
-            for (const win of this._groupWindows(activeGroup)) {
-                // mutter refuses (with a warning) a window that can't be minimized.
-                if (!win.minimized && win.can_minimize()) {
-                    this._expectMinimize.add(win);
-                    win.minimize();
+        const targetWins = this._groupWindows(targetGroup);
+        const front = focusWin ?? targetWins[0];
+        if (activeGroup) activeGroup.parkedAt = ++this._parkSeq;
+
+        // Clicked from a card: play the macOS swap — the outgoing stage shrinks
+        // back into its own card while the incoming stage zooms out of the
+        // clicked one. Any other caller (dock unminimize, maximize promotion,
+        // shortcut) keeps the plain minimize/restore path below.
+        const swapped = card
+            ? this._animateStageSwap(activeGroup, targetWins, front, card)
+            : false;
+
+        if (!swapped) {
+            if (activeGroup) {
+                for (const win of this._groupWindows(activeGroup)) {
+                    // mutter refuses (with a warning) a window that can't be minimized.
+                    if (!win.minimized && win.can_minimize()) {
+                        this._expectMinimize.add(win);
+                        win.minimize();
+                    }
                 }
             }
-        }
 
-        const targetWins = this._groupWindows(targetGroup);
-        for (const win of targetWins) {
-            if (win.minimized) {
-                this._expectUnminimize.add(win);
-                win.unminimize();
+            for (const win of targetWins) {
+                if (win.minimized) {
+                    this._expectUnminimize.add(win);
+                    win.unminimize();
+                }
             }
-        }
 
-        const front = focusWin ?? targetWins[0];
-        if (front) front.activate(global.get_current_time());
+            if (front) front.activate(global.get_current_time());
+        }
 
         this._activeIds.set(ws, targetGroup.id);
         // Once shown as a stage it is one; parked again later it swaps back whole.
@@ -2021,9 +2053,11 @@ class StageSidebar {
         this._hovered = this._pointerOverPanel();
 
         this._disconnectCardSigs();
-        this._cards = [];
         this._hoveredIdx = -1;
+        // _safeDestroyContent() reads this._cards to find the outgoing cards,
+        // so it has to run before the list is cleared.
         this._safeDestroyContent();
+        this._cards = [];
 
         const mode = this._settings.get_string('sidebar-mode');
 
@@ -2036,6 +2070,7 @@ class StageSidebar {
         else
             this._refreshGroups();
 
+        this._settleRemovedCards();
         this._animateCardsEntrance();
 
         // The rebuild consumed any pending leave-event, so if the pointer is
@@ -2187,6 +2222,81 @@ class StageSidebar {
      *  so no window is ever moved between workspaces here. */
     // ── Card → window fly-in ────────────────────────────────────────────
 
+    /** Create the live clone that stands in for `win` during a flight: parked
+     *  over the window's own frame at the actor's physical size, so it lands
+     *  exactly on the real window. Returns null when the window has no actor
+     *  or no geometry yet.
+     *
+     *  Geometry is built in STAGE pixels throughout, because the clone is
+     *  parented to Main.uiGroup, which uses them. Mixing in a scaleFactor here
+     *  is what made the window appear to grow a step at the end of the flight
+     *  on scaled displays: the clone landed at the physical size while the real
+     *  window then painted at its own size.
+     *
+     *  The landing spot comes from the ACTOR's own transformed position, not
+     *  the frame rect: a native (CSD) window's actor is larger than its frame
+     *  and sits offset by its invisible shadow margins, so a clone aimed at the
+     *  frame rect landed a shadow-margin away and the real window jumped when
+     *  it took over. X11 windows have no shadow margins, which is why only
+     *  native apps showed that hitch. */
+    _makeWindowFlightClone(win) {
+        const actor = win?.get_compositor_private?.();
+        if (!actor)
+            return null;
+        const fr = win.get_frame_rect();
+        if (!(fr.width > 0) || !(fr.height > 0))
+            return null;
+        const [fw, fh] = actor.get_size();
+        const sf = this._scaleFactor;
+        const [ax, ay] = actor.get_transformed_position?.() ?? [fr.x * sf, fr.y * sf];
+        const target = {
+            x: Math.round(ax),
+            y: Math.round(ay),
+            width: Math.round(fw > 0 ? fw : fr.width * sf),
+            height: Math.round(fh > 0 ? fh : fr.height * sf),
+        };
+        const clone = new Clutter.Clone({ source: actor, reactive: false });
+        clone.set_size(target.width, target.height);
+        clone.set_position(target.x, target.y);
+        clone.set_pivot_point(0, 0);
+        Main.uiGroup.add_child(clone);
+        if (Main.uiGroup.set_child_above_sibling)
+            Main.uiGroup.set_child_above_sibling(clone, null);
+        return { clone, target };
+    }
+
+    /** Park a flight clone over the card rectangle it should start from. */
+    _startFlightFromCard(clone, target, rect) {
+        clone.set_scale(rect.width / target.width, rect.height / target.height);
+        clone.set_position(rect.x, rect.y);
+    }
+
+    /** Reveal the real window under a clone that just landed on it.
+     *
+     *  The restore effect MUST be skipped here: our clone already performed the
+     *  animation, and letting mutter unminimize normally makes it play a second
+     *  one of its own — from the dock icon — on top of a window that is already
+     *  back in place, which reads as the window jumping away and flying in
+     *  again. */
+    _restoreFlying(win) {
+        if (!win || !win.minimized)
+            return;
+        const actor = win.get_compositor_private?.();
+        if (actor)
+            Main.wm.skipNextEffect(actor);
+        this._expectUnminimize.add(win);
+        win.unminimize();
+    }
+
+    /** Remove one flight clone, leaving any others in the air. */
+    _dropFlightClone(clone) {
+        if (!clone) return;
+        this._flyInExtras.delete(clone);
+        if (this._flyInClone === clone) this._flyInClone = null;
+        clone.remove_all_transitions?.();
+        clone.destroy();
+    }
+
     /** Animate a live copy of `win` from `sourceRect` to where the window will
      *  actually sit, then hand over to the real window.
      *
@@ -2201,56 +2311,38 @@ class StageSidebar {
      *  Returns true if a flight was started (the caller then defers activation
      *  to the animation's completion). */
     _flyInFromCard(win, sourceRect) {
-        // Only a window that was minimized flies in. One that was merely behind
-        // another is already on screen — animating it across the screen would
-        // look like it teleported, so it just comes to the front.
-        if (!win || !win.minimized)
+        // Any card click launches its window out of the thumbnail: a window
+        // that is already minimized is restored by the flight; one that is
+        // still on screen is tucked away for its duration (minimized with
+        // mutter's effect skipped) so the flying clone is the only copy of it
+        // the user sees, and is restored again when the clone lands.
+        if (!win || !sourceRect)
             return false;
         const actor = win.get_compositor_private?.();
-        if (!actor || !sourceRect)
+        if (!actor)
+            return false;
+        const tuck = !win.minimized;
+        if (tuck && !win.can_minimize())
             return false;
 
-        // Geometry is built in STAGE pixels throughout, because the clone is
-        // parented to Main.uiGroup, which uses them. Mixing in a scaleFactor
-        // here is what made the window appear to grow a step at the end of the
-        // flight on scaled displays: the clone landed at the physical size
-        // while the real window then painted at its own size.
-        //
-        // The window's frame rect is logical; convert once, and take the actor's
-        // own size as the authoritative physical size.
-        const fr = win.get_frame_rect();
-        if (!(fr.width > 0) || !(fr.height > 0))
+        const flight = this._makeWindowFlightClone(win);
+        if (!flight)
             return false;
+        const { clone, target } = flight;
+        this._startFlightFromCard(clone, target, sourceRect);
 
-        const [fw, fh] = actor.get_size();
-        const sf = this._scaleFactor;
-        const target = {
-            x: Math.round(fr.x * sf),
-            y: Math.round(fr.y * sf),
-            width: Math.round(fw > 0 ? fw : fr.width * sf),
-            height: Math.round(fh > 0 ? fh : fr.height * sf),
-        };
-
-        const clone = new Clutter.Clone({ source: actor, reactive: false });
-        clone.set_size(target.width, target.height);
-
-        // Start at the card's rectangle, squashed into it.
-        const scaleX = sourceRect.width / target.width;
-        const scaleY = sourceRect.height / target.height;
-        clone.set_scale(scaleX, scaleY);
-        clone.set_position(sourceRect.x, sourceRect.y);
-        clone.set_pivot_point(0, 0);
-
-        Main.uiGroup.add_child(clone);
-        if (Main.uiGroup.set_child_above_sibling)
-            Main.uiGroup.set_child_above_sibling(clone, null);
+        if (tuck) {
+            Main.wm.skipNextEffect(actor);
+            this._expectMinimize.add(win);
+            win.minimize();
+        }
 
         this._flyInClone = clone;
         clone.ease({
             x: target.x, y: target.y,
             scale_x: 1, scale_y: 1,
             duration: this._animMs(FLY_IN_MS),
-            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            mode: Clutter.AnimationMode.EASE_OUT_QUINT,
             onComplete: () => {
                 this._destroyFlyIn();
                 this._finishActivation(win);
@@ -2260,30 +2352,124 @@ class StageSidebar {
     }
 
     _finishActivation(win) {
-        // Reveal the real window under the clone that just landed on it.
-        //
-        // The restore effect MUST be skipped here: our clone already performed
-        // the animation, and letting mutter unminimize normally makes it play a
-        // second one of its own — from the dock icon — on top of a window that
-        // is already back in place, which reads as the window jumping away and
-        // flying in again.
-        if (win.minimized) {
-            const actor = win.get_compositor_private?.();
-            if (actor)
-                Main.wm.skipNextEffect(actor);
-            win.unminimize();
-        }
+        this._restoreFlying(win);
         win.activate(global.get_current_time());
         if (this._effectiveAutoHide()) this._scheduleHide();
         this._scheduleRefresh();
     }
 
-    /** Undo an in-flight fly-in: drop the clone and put the sidebar back. */
+    /** Undo any in-flight card ↔ window flight: drop the clones and put the
+     *  sidebar back. */
     _destroyFlyIn() {
-        if (!this._flyInClone) return;
-        this._flyInClone.remove_all_transitions?.();
-        this._flyInClone.destroy();
+        const clones = [this._flyInClone, ...this._flyInExtras, ...this._flyOutClones];
+        for (const clone of clones) {
+            if (!clone) continue;
+            clone.remove_all_transitions?.();
+            clone.destroy();
+        }
         this._flyInClone = null;
+        this._flyInExtras.clear();
+        this._flyOutClones.clear();
+    }
+
+    /** macOS-style stage swap for a card click in Groups mode: the outgoing
+     *  stage's windows shrink back into their own card in the sidebar, while
+     *  the incoming stage's windows zoom out of the clicked card — the front
+     *  one first, the rest in a short stagger — and are restored as they land.
+     *  Returns false when the pieces for a flight are missing, so the caller
+     *  falls back to the plain minimize/restore path. */
+    _animateStageSwap(activeGroup, targetWins, front, card) {
+        if (this._REDUCED_MOTION || !card)
+            return false;
+        const inRect = this._cardSourceRect(card);
+        if (!inRect)
+            return false;
+        // The front window leads the flight, so it has to be parked and
+        // clonable; otherwise the plain path is the safer bet.
+        if (!front || !front.minimized || !front.get_compositor_private?.())
+            return false;
+        const ffr = front.get_frame_rect();
+        if (!(ffr.width > 0) || !(ffr.height > 0))
+            return false;
+
+        // Outgoing stage → its own card in the sidebar.
+        const outWins = activeGroup ? this._groupWindows(activeGroup) : [];
+        const outKeys = new Set(outWins.map(w => w.get_stable_sequence()));
+        const outCard = this._cards.find(c => (c._winKeys ?? []).some(k => outKeys.has(k)));
+        const outRect = outCard ? this._cardSourceRect(outCard) : null;
+        for (const win of outWins) {
+            if (win.minimized || !win.can_minimize())
+                continue;
+            const actor = win.get_compositor_private?.();
+            if (!actor)
+                continue;
+            const flight = outRect ? this._makeWindowFlightClone(win) : null;
+            if (flight) {
+                const { clone, target } = flight;
+                this._flyOutClones.add(clone);
+                clone.ease({
+                    x: outRect.x, y: outRect.y,
+                    scale_x: outRect.width / target.width,
+                    scale_y: outRect.height / target.height,
+                    opacity: 0,
+                    duration: this._animMs(SWAP_OUT_MS),
+                    mode: Clutter.AnimationMode.EASE_IN_CUBIC,
+                    onComplete: () => {
+                        this._flyOutClones.delete(clone);
+                        clone.remove_all_transitions?.();
+                        clone.destroy();
+                    },
+                });
+            }
+            // The clone stands in for the window while it shrinks away, so the
+            // real one vanishes at once (mutter's minimize effect skipped).
+            Main.wm.skipNextEffect(actor);
+            this._expectMinimize.add(win);
+            win.minimize();
+        }
+
+        // Incoming stage: one clone per parked window, all leaving the clicked
+        // card. The front window goes first; the rest follow in a stagger.
+        let delay = 0;
+        for (const win of targetWins) {
+            if (!win.minimized)
+                continue;
+            const isFront = win === front;
+            const flight = this._makeWindowFlightClone(win);
+            if (!flight) {
+                // Nothing to clone: restore it at once so the stage is whole.
+                this._restoreFlying(win);
+                continue;
+            }
+            const { clone, target } = flight;
+            this._startFlightFromCard(clone, target, inRect);
+            let wait = 0;
+            if (isFront) {
+                this._flyInClone = clone;
+            } else {
+                delay += SWAP_STAGGER_MS;
+                wait = delay;
+                this._flyInExtras.add(clone);
+            }
+            clone.ease({
+                x: target.x, y: target.y,
+                scale_x: 1, scale_y: 1,
+                duration: this._animMs(FLY_IN_MS),
+                delay: wait,
+                mode: Clutter.AnimationMode.EASE_OUT_QUINT,
+                onComplete: () => {
+                    this._dropFlightClone(clone);
+                    this._restoreFlying(win);
+                    if (isFront) {
+                        win.activate(global.get_current_time());
+                        if (this._effectiveAutoHide() && !this._shouldForceShow())
+                            this._scheduleHide();
+                        this._scheduleRefresh();
+                    }
+                },
+            });
+        }
+        return true;
     }
 
     /** Screen rectangle of a card's thumbnail, in stage pixels — where a
@@ -2365,37 +2551,86 @@ class StageSidebar {
         }
     }
 
+    /** Key that identifies a card across rebuilds: the windows it shows. Empty
+     *  for cards without windows (e.g. an empty workspace slot). */
+    _cardKey(card) {
+        const keys = card?._winKeys ?? [];
+        return keys.length > 0 ? keys.join('.') : '';
+    }
+
+    /** Where a card currently sits on stage (top-left), or null. */
+    _cardStageRect(card) {
+        if (!card?.get_transformed_position) return null;
+        const [x, y] = card.get_transformed_position();
+        return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+    }
+
+    /** Where a card slides off to when it disappears, in stage px: toward the
+     *  edge the panel is attached to. */
+    _cardExitOffset() {
+        const d = Math.round(18 * this._scaleFactor);
+        if (!this._VERTICAL) return { x: 0, y: d };
+        return { x: this._POS === 'right' ? d : -d, y: 0 };
+    }
+
+    /** Where a card slides in from when it appears: out at the panel edge, the
+     *  same side it later leaves by. */
+    _cardEnterOffset() {
+        return this._cardExitOffset();
+    }
+
+    /** Detach the current cards from the layout and park them on the uiGroup at
+     *  their old stage position. _settleRemovedCards() then decides — once the
+     *  rebuild knows what is still there — which ghosts to drop and which to
+     *  animate out, so a closed window's thumbnail recedes instead of blinking
+     *  away between one frame and the next. */
     _safeDestroyContent() {
         if (!this._box) return;
-        // Cards that are going away fade out on their own before being
-        // destroyed: a refresh used to wipe the column instantly, so a closed
-        // window's card vanished between one frame and the next.
-        const doomed = [];
+        this._doomedCards = [];
+        this._prevCardPos = new Map();
         for (const child of this._box.get_children()) {
-            if (this._cards.includes(child)) doomed.push(child);
-        }
-        if (doomed.length > 0 && !this._REDUCED_MOTION) {
-            for (const card of doomed) {
-                card.remove_all_transitions();
-                // Detach from the layout list first so the survivors take its
-                // place immediately, then fade the ghost out in place.
-                this._box.remove_child(card);
-                Main.uiGroup.add_child(card);
-                if (card.get_transformed_position && card.set_position) {
-                    const [gx, gy] = card.get_transformed_position();
-                    card.set_position(gx, gy);
-                }
-                card.ease({
-                    opacity: 0,
-                    scale_x: 0.92, scale_y: 0.92,
-                    duration: this._animMs(200),
-                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                    onComplete: () => card.destroy(),
-                });
-            }
+            if (!this._cards.includes(child)) continue;
+            const rect = this._cardStageRect(child);
+            const key = this._cardKey(child);
+            if (rect && key) this._prevCardPos.set(key, rect);
+            this._doomedCards.push({ card: child, key });
+            child.remove_all_transitions?.();
+            // Detach from the layout list first so the survivors take its place
+            // immediately, then park the ghost where it was.
+            this._box.remove_child(child);
+            Main.uiGroup.add_child(child);
+            if (rect && child.set_position) child.set_position(rect.x, rect.y);
         }
         _nullCloneSources(this._box);
         this._box.destroy_all_children();
+    }
+
+    /** Resolve the ghosts parked by _safeDestroyContent(). A card whose key is
+     *  still present was replaced by its rebuilt twin — drop the ghost at once.
+     *  A card that is really gone collapses toward the panel edge while it
+     *  fades, so its thumbnail visibly leaves the sidebar. `immediate` drops
+     *  every ghost without animating (teardown). */
+    _settleRemovedCards(immediate = false) {
+        const doomed = this._doomedCards ?? [];
+        this._doomedCards = [];
+        if (doomed.length === 0) return;
+        const live = new Set(this._cards.map(c => this._cardKey(c)).filter(Boolean));
+        const exit = this._cardExitOffset();
+        for (const { card, key } of doomed) {
+            if (!card) continue;
+            if (immediate || (key && live.has(key)) || this._REDUCED_MOTION) {
+                card.destroy();
+                continue;
+            }
+            card.ease({
+                opacity: 0,
+                scale_x: 0.86, scale_y: 0.86,
+                translation_x: exit.x, translation_y: exit.y,
+                duration: this._animMs(220),
+                mode: Clutter.AnimationMode.EASE_IN_CUBIC,
+                onComplete: () => card.destroy(),
+            });
+        }
     }
 
     // ── Entrance animation ──
@@ -2416,38 +2651,87 @@ class StageSidebar {
             card.remove_all_transitions();
             card.set_scale(base, base);
             card.set_opacity(CARD_REST_OPACITY);
+            card.translation_x = 0;
             card.translation_y = 0;
             if (thumb) {
                 thumb.remove_all_transitions();
                 thumb.set_scale(1, 1);
                 thumb.rotation_angle_y = this._VERTICAL ? angle : 0;
                 thumb.rotation_angle_x = this._VERTICAL ? 0 : angle;
+                if (thumb._iconBox) {
+                    thumb._iconBox.remove_all_transitions();
+                    if (this._VERTICAL) thumb._iconBox.rotation_angle_y = -angle;
+                    else thumb._iconBox.rotation_angle_x = -angle;
+                }
             }
 
-            if (!isNew) continue;
+            if (!isNew) {
+                // Already on screen: if its slot moved because a neighbour came
+                // or went, glide from the old spot to the new one.
+                const old = this._prevCardPos?.get(this._cardKey(card));
+                if (old) this._glideFromOldSpot(card, old);
+                continue;
+            }
             keys.forEach(k => seen.add(k));
 
-            // Only this card fades in — the new window, not the whole sidebar.
+            // Only this card animates in — the new window, not the whole
+            // sidebar. It slides in from the panel edge while fading up, and
+            // the thumbnail pops from slightly small with a springy overshoot.
             const delay = this._REDUCED_MOTION ? 0 : freshIndex++ * 32;
+            const enter = this._cardEnterOffset();
             card.set_opacity(0);
-            card.translation_y = 12;
+            card.translation_x = enter.x;
+            card.translation_y = enter.y;
             card.ease({
                 opacity: CARD_REST_OPACITY,
+                translation_x: 0,
                 translation_y: 0,
-                duration: this._animMs(280),
+                duration: this._animMs(300),
                 delay,
-                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                mode: Clutter.AnimationMode.EASE_OUT_QUINT,
             });
             if (thumb) {
-                thumb.set_scale(0.92, 0.92);
+                thumb.set_scale(0.9, 0.9);
                 thumb.ease({
                     scale_x: 1, scale_y: 1,
-                    duration: this._animMs(280),
+                    duration: this._animMs(320),
                     delay,
-                    mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+                    mode: Clutter.AnimationMode.EASE_OUT_BACK,
                 });
             }
         }
+        this._prevCardPos = null;
+    }
+
+    /** FLIP glide: a rebuilt card starts at the stage position its old copy
+     *  occupied and eases to its new slot, so cards slide up/down to make room
+     *  or close the gap instead of jumping. The new slot is only known once
+     *  the box has laid the card out, so the delta is taken on the card's
+     *  first position notification after the rebuild — still inside the layout
+     *  pass, before that frame paints, so nothing flashes at the new spot. */
+    _glideFromOldSpot(card, oldRect) {
+        if (!card || !oldRect || this._REDUCED_MOTION) return;
+        const vertical = this._VERTICAL;
+        let done = false;
+        const apply = () => {
+            if (done) return;
+            const now = this._cardStageRect(card);
+            if (!now) return;
+            // Only the stacking axis moves: a column slides on y, a bottom
+            // strip on x. (The cross axis can notify before it is updated.)
+            const dx = vertical ? 0 : oldRect.x - now.x;
+            const dy = vertical ? oldRect.y - now.y : 0;
+            done = true;
+            if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+            card.translation_x = dx;
+            card.translation_y = dy;
+            card.ease({
+                translation_x: 0, translation_y: 0,
+                duration: this._animMs(300),
+                mode: Clutter.AnimationMode.EASE_OUT_QUINT,
+            });
+        };
+        this._cardSig(card, vertical ? 'notify::y' : 'notify::x', () => apply());
     }
 
     // ── Card builders ───────────────────────────────────────────────────
@@ -2466,32 +2750,37 @@ class StageSidebar {
         return card;
     }
 
-    /** Thumbnail with its app icons tiled along the bottom-left corner of the
-     *  window thumbnail, inside it — the macOS Stage Manager badge row.
-     *  Overlaying instead of stacking below keeps the card as tall as the
-     *  thumbnail itself, and the icons read as part of the window preview. */
+    /** Thumbnail with its app icons straddling the bottom-left corner — the
+     *  macOS Stage Manager badge row: the thumbnail's bottom-left tip lands on
+     *  the centre of the first icon, so half of it hangs off the corner and the
+     *  row tiles to the right along the bottom edge. */
     _wrapThumb(thumb, apps) {
-        // The icon row hangs half an icon below the thumbnail's bottom edge, so
-        // the body has to be that much taller — otherwise the row is clipped by
-        // the scroll view and only the top half of the icons shows.
+        // The badge hangs half an icon past the thumbnail's left and bottom
+        // edges, so the body carries that much padding on those sides — the
+        // overhang stays inside the actor tree (outside it the pointer could
+        // not reach the row, and moving onto it looked like leaving the panel).
         const sf = this._scaleFactor;
-        const iconPx = Math.round(this._settings.get_int('icon-size') * sf);
         const hasIcons = !!apps && apps.length > 0;
-        const pad = hasIcons ? Math.round(iconPx / 2) : 0;
+        const iconLogical = this._settings.get_int('icon-size');
+        const iconPx = Math.round(iconLogical * sf);
+        const half = Math.round(iconPx / 2);
+        // The badge sits a touch further right than the bare corner.
+        const nudge = hasIcons ? Math.round(iconPx * 0.25) : 0;
+        const padX = hasIcons ? half - nudge : 0;
+        const padY = hasIcons ? half : 0;
         const body = new St.Widget({
             reactive: false,
-            width: thumb.width + pad,
-            height: thumb.height + pad,
+            width: thumb.width + padX,
+            height: thumb.height + padY,
         });
 
-        // The thumbnail shifts right by the same pad, so the icon row (placed at
+        // The thumbnail shifts right by the same pad, so the badge (anchored to
         // the thumbnail's own bottom-left corner) still lands on it.
-        thumb.set_position(pad, 0);
+        thumb.set_position(padX, 0);
         thumb.set_pivot_point(0.5, 0.5);
         body.add_child(thumb);
 
         if (hasIcons) {
-            const iconLogical = this._settings.get_int('icon-size');
             const spacing = Math.round(4 * sf);
 
             // One flat row: the icons are tiled, never overlapping.
@@ -2510,17 +2799,24 @@ class StageSidebar {
             for (const app of apps)
                 iconBox.add_child(app.create_icon_texture(iconLogical));
 
-            // Anchored to the front layer — the window thumbnail the user reads
-            // as the card. Back layers fan out to the right and must not push
-            // the row. The thumbnail's bottom-left tip sits on the centre of the
-            // first icon; the body is wider and taller by half an icon so the
-            // overhang stays inside the actor tree (outside it the pointer could
-            // not reach the row, and moving onto it looked like leaving the panel).
+            // Anchored to the front layer, i.e. the window thumbnail the user
+            // reads as the card: back layers fan to the right and must not
+            // push the row. The row is centred on the thumbnail's bottom-left
+            // corner and lives inside the (tilted) thumbnail's actor tree so it
+            // tracks that corner through the perspective tilt, the hover zoom
+            // and the entrance scale; it is counter-rotated about its centre so
+            // the icons still face the viewer instead of leaning with the card.
+            // The counter-rotation is kept in step by _animateCardsEntrance /
+            // _resetAllCardScales / _applyBellCurve.
             const front = thumb._frontLayer;
             const fh = front ? front.height : thumb.height;
-            const x = Math.round(iconPx / 2);
-            iconBox.set_position(x, fh - Math.round(iconPx / 2));
-            body.add_child(iconBox);
+            iconBox.set_position(-half + nudge, fh - half);
+            iconBox.set_pivot_point(0.5, 0.5);
+            const tilt = this._PERSP_ANGLE * this._ROT_SIGN;
+            if (this._VERTICAL) iconBox.rotation_angle_y = -tilt;
+            else iconBox.rotation_angle_x = -tilt;
+            (front ?? thumb).add_child(iconBox);
+            thumb._iconBox = iconBox;
         }
 
         return body;
@@ -2565,7 +2861,7 @@ class StageSidebar {
 
         this._cardSig(card, 'button-release-event', () => {
             this._destroyPreview();
-            this._swapToGroup(group);
+            this._swapToGroup(group, null, card);
             return Clutter.EVENT_STOP;
         });
 
@@ -2903,6 +3199,11 @@ class StageSidebar {
                 duration: this._animMs(150),
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
+            card._thumb._iconBox?.ease({
+                ...this._rotProp(-angle),
+                duration: this._animMs(150),
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
         }
     }
 
@@ -2912,7 +3213,8 @@ class StageSidebar {
         const base = this._BASE_SCALE;
         const angle = this._PERSP_ANGLE * this._ROT_SIGN;
         // The card sits at `base`; the thumbnail carries the rest of the zoom, so
-        // a fully focused card reaches 1.0 while its icon row stays put.
+        // a fully focused card reaches 1.0. The icon row is inside the
+        // thumbnail, so it zooms with it and stays on the bottom-left corner.
         const hoverScale = 1.0 / base;
 
         for (let i = 0; i < this._cards.length; i++) {
@@ -2931,7 +3233,33 @@ class StageSidebar {
                 duration: this._animMs(150),
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
+            // Counter-rotate the badge row by whatever tilt is left, so the
+            // icons keep facing the viewer as the thumbnail flattens.
+            card._thumb._iconBox?.ease({
+                ...this._rotProp(-rot),
+                duration: this._animMs(150),
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
         }
+    }
+
+    /** Press feedback on a card: a quick squish while the button is held, then
+     *  a springy pop back on release — the click reads as the stage being
+     *  picked up and launched. The thumbnail carries the hover zoom, so the
+     *  target scale is relative to that (the card itself stays at base). */
+    _squishCard(card, down) {
+        const thumb = card?._thumb;
+        if (!thumb) return;
+        const idx = this._cards.indexOf(card);
+        const hovered = idx >= 0 && this._hoveredIdx === idx;
+        const rest = hovered ? 1.0 / this._BASE_SCALE : 1.0;
+        const scale = down ? rest * 0.94 : rest;
+        thumb.ease({
+            scale_x: scale, scale_y: scale,
+            duration: this._animMs(down ? 90 : 260),
+            mode: down ? Clutter.AnimationMode.EASE_OUT_QUAD
+                       : Clutter.AnimationMode.EASE_OUT_BACK,
+        });
     }
 
     // ── Card events ─────────────────────────────────────────────────────
@@ -2944,6 +3272,17 @@ class StageSidebar {
         // Cards are the only reactive actors in the sidebar, so the wheel has to
         // be handled here — not just on the (non-reactive) scroll view.
         this._cardSig(card, 'scroll-event', (_actor, event) => this._onScrollEvent(event));
+
+        // Squish on press, spring back on release. Both propagate so the card's
+        // own drag and activation handlers still run.
+        this._cardSig(card, 'button-press-event', (_a, event) => {
+            if (event.get_button() === 1) this._squishCard(card, true);
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._cardSig(card, 'button-release-event', () => {
+            this._squishCard(card, false);
+            return Clutter.EVENT_PROPAGATE;
+        });
 
         this._cardSig(card, 'enter-event', () => {
             this._hovered = true;
@@ -3784,7 +4123,9 @@ class ArcSidebar {
                 let ix, iy;
                 if (isBottom) { ix = padH + dx - ovf; iy = dy - ovf; }
                 else if (this._pos === 'right') { ix = padH + dx + cW - sz + ovf; iy = dy + cH - sz + ovf; }
-                else { ix = padH + dx - ovf; iy = dy + cH - sz + ovf; }
+                // Left panel: the badge is aligned inside the card's bottom-left
+                // corner, so it follows the fanned card without any overhang.
+                else { ix = padH + dx; iy = dy + cH - sz; }
                 icon.ease({ x: ix, y: iy, duration: dur, delay, mode: Clutter.AnimationMode.EASE_OUT_CUBIC });
             }
         });
@@ -3809,10 +4150,13 @@ class ArcSidebar {
 
             // Anchor to the card's own fitted size (cW/cH), not the nominal box —
             // a letterboxed card is smaller, so anchoring to the box's far edge stranded the badge in blank space.
+            // Left panel: the icon row sits flush inside the card's bottom-left
+            // corner (no overhang), the first icon's bottom-left edge meeting
+            // the card's own. Right/bottom panels still straddle their corner.
             let bx, by;
             if (this._pos === 'right') { bx = padH + cW - sz + ovf - i * dX; by = cH - sz + ovf - i * dY; }
             else if (this._pos === 'bottom') { bx = padH - ovf + i * dX; by = -ovf + i * dY; }
-            else { bx = padH - ovf + i * dX; by = cH - sz + ovf - i * dY; }
+            else { bx = padH + i * dX; by = cH - sz - i * dY; }
 
             const icon = new St.Widget({ width: sz, height: sz, reactive: true });
             icon.add_child(app.create_icon_texture(sz));
@@ -4103,7 +4447,11 @@ class ArcSidebar {
     _fullSize() {
         const P   = Math.round(ARC_PAD_H * this._scaleFactor);
         const ovl = Math.round(ARC_ICON_OVL * this._scaleFactor);
-        return { P, ovl, FW: this._gW + P * 2, FH: this._gH + this._iS - ovl };
+        // Left panel keeps the icon row inside the thumbnail's corner, so the
+        // container ends with the grid; right/bottom still reserve room for the
+        // icon that straddles the edge.
+        const FH  = this._pos === 'left' ? this._gH : this._gH + this._iS - ovl;
+        return { P, ovl, FW: this._gW + P * 2, FH };
     }
 
     /** Per-card layout at the current offset, or null when off the visible arc. */
@@ -4333,6 +4681,10 @@ class ArcSidebar {
             return false;
         // Stage pixels, like Main.uiGroup; the actor's own size wins when it
         // has one, so the clone matches the real window exactly on landing.
+        // Land on the actor's own transformed position, not the frame rect: a
+        // native (CSD) actor carries invisible shadow margins, so the frame
+        // rect would leave the clone a margin away and the window would jump
+        // when it took over (see StageSidebar._makeWindowFlightClone).
         const [fw, fh] = actor.get_size();
         const sf = this._scaleFactor;
         const tw = fw > 0 ? fw : fr.width * sf;
@@ -4340,8 +4692,9 @@ class ArcSidebar {
 
         const clone = new Clutter.Clone({ source: actor, reactive: false });
         clone.set_size(Math.round(tw), Math.round(th));
-        const tx = Math.round(fr.x * sf);
-        const ty = Math.round(fr.y * sf);
+        const [ax, ay] = actor.get_transformed_position?.() ?? [fr.x * sf, fr.y * sf];
+        const tx = Math.round(ax);
+        const ty = Math.round(ay);
         clone.set_scale(sourceRect.width / tw, sourceRect.height / th);
         clone.set_position(sourceRect.x, sourceRect.y);
         clone.set_pivot_point(0, 0);

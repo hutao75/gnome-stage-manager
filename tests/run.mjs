@@ -498,15 +498,60 @@ test('the fly-in lands at the actor’s own physical size, not a scaled frame re
     assert.equal(clone.height, 800);
 });
 
-test('only a minimized window flies in; one already on screen just comes forward', () => {
+test('the fly-in lands on the actor itself, CSD shadow margins included', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    // A native (CSD) window: the actor is 860x660 at (-30,-20) while its frame
+    // is 800x600 at (0,0) — the gap is the invisible shadow margin. Landing on
+    // the frame rect left the clone a margin off, so the real window jumped
+    // when it took over; X11 windows have no margins, which is why only native
+    // apps showed the hitch.
+    const actor = makeWindowActor();
+    const win = new FakeWindow('org.gnome.Nautilus', { minimized: true, actor });
+    sidebar._flyInFromCard(win, { x: 0, y: 0, width: 100, height: 60 });
+    const clone = sidebar._flyInClone;
+    assert.equal(clone._ease.x, -30, 'the clone lands on the actor origin, not the frame origin');
+    assert.equal(clone._ease.y, -20);
+    assert.equal(clone.width, 860, 'and keeps the actor size');
+    assert.equal(clone.height, 660);
+});
+
+test('a window already on screen is tucked away for its flight and restored on landing', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    const actor = makeWindowActor();
+    const win = new FakeWindow('firefox', { minimized: false, actor });
+    Main.wm.skippedEffects = [];
+
+    assert.equal(sidebar._flyInFromCard(win, { x: 0, y: 0, width: 100, height: 60 }), true,
+        'every card click launches its window out of the thumbnail');
+    assert.equal(win.minimized, true, 'the real window is tucked away while the clone flies');
+    assert.ok(sidebar._expectMinimize.has(win),
+        'the extension must not mistake the tuck for a user minimize');
+    assert.ok(sidebar._flyInClone, 'the clone is what flies across the screen');
+    assert.equal(win.activated, 0, 'not activated until the animation completes');
+
+    sidebar._flyInClone.finish();
+    assert.equal(win.minimized, false, 'the window is restored on landing');
+    assert.equal(win.activated, 1, 'and activated right there');
+    assert.deepEqual(Main.wm.skippedEffects, [actor, actor],
+        'the tuck and the restore both skip mutter effects — the flight is the animation');
+});
+
+test('a window that cannot be minimized just comes forward instead of flying', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings());
     sidebar._effectiveAutoHide = () => false;
     sidebar._scheduleRefresh = () => {};
     const win = new FakeWindow('firefox', { minimized: false, actor: makeWindowActor() });
+    win.canMinimize = false;
 
     assert.equal(sidebar._flyInFromCard(win, { x: 0, y: 0, width: 100, height: 60 }), false,
-        'a window that was never minimized must not fly across the screen');
+        'no tuck possible, so the plain activation path must be used');
 });
 
 test('a window with no compositor actor falls back instead of flying', () => {
@@ -522,6 +567,63 @@ test('a missing card rectangle falls back instead of flying', () => {
     const sidebar = makeSidebar(makeSettings());
     const win = new FakeWindow('firefox', { minimized: true, actor: makeWindowActor() });
     assert.equal(sidebar._flyInFromCard(win, null), false);
+});
+
+/* ═══ Groups mode: macOS-style stage swap (outgoing shrinks, incoming flies) */
+
+test('clicking a stage card shrinks the outgoing stage into its card and flies the new one out', () => {
+    const [ws0] = wsm.reset(1);
+    wsm.setActive(ws0);
+    const a = new FakeWindow('appA', { actor: makeWindowActor() }); ws0.adopt(a);
+    const b = new FakeWindow('appB', { minimized: true, actor: makeWindowActor() }); ws0.adopt(b);
+
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    sidebar._initGroups();
+    const activeGroup = sidebar._getActiveGroup();
+    const parked = sidebar._groups.find(g => g.windows.has(b));
+    const cardA = sidebar._makeGroupCard(activeGroup);
+    const card = sidebar._makeGroupCard(parked);
+    sidebar._cards = [cardA, card];
+    Main.wm.skippedEffects = [];
+
+    sidebar._swapToGroup(parked, null, card);
+
+    assert.equal(a.minimized, true, 'the outgoing window is tucked away at once');
+    assert.equal(sidebar._flyOutClones.size, 1, 'its clone is what shrinks back into its card');
+    assert.ok(sidebar._flyInClone, 'the incoming window flies out of the clicked card');
+    const src = sidebar._cardSourceRect(card);
+    assert.equal(sidebar._flyInClone.x, src.x, 'the flight starts at the clicked card');
+    assert.equal(sidebar._flyInClone.y, src.y);
+    assert.equal(b.minimized, true, 'the incoming window stays parked until its clone lands');
+    assert.equal(b.activated, 0, 'not activated before landing');
+
+    sidebar._flyInClone.finish();
+    assert.equal(b.minimized, false, 'the incoming window is restored when the clone lands');
+    assert.equal(b.activated, 1, 'and activated right there');
+    assert.equal(sidebar._flyInClone, null, 'no clone left behind');
+    assert.deepEqual(Main.wm.skippedEffects, [a.get_compositor_private(), b.get_compositor_private()],
+        'the tuck and the restore skip mutter effects — the flights are the animation');
+});
+
+test('a stage swap without a card (dock unminimize, shortcut) keeps the plain minimize/restore path', () => {
+    const [ws0] = wsm.reset(1);
+    wsm.setActive(ws0);
+    const a = new FakeWindow('appA', { actor: makeWindowActor() }); ws0.adopt(a);
+    const b = new FakeWindow('appB', { minimized: true, actor: makeWindowActor() }); ws0.adopt(b);
+
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._scheduleRefresh = () => {};
+    sidebar._initGroups();
+    const parked = sidebar._groups.find(g => g.windows.has(b));
+
+    sidebar._swapToGroup(parked);
+
+    assert.equal(a.minimized, true);
+    assert.equal(b.minimized, false, 'restored immediately, as before');
+    assert.equal(sidebar._flyInClone, null, 'no flight without a card to launch from');
+    assert.equal(sidebar._flyOutClones.size, 0);
 });
 
 /* ═══ #4: the edge trigger is only live when it is needed ═══════════ */
@@ -548,7 +650,7 @@ test('the app icon row carries a drop shadow when enabled', () => {
     const win = new FakeWindow('firefox'); win._ws = wsm.get_workspace_by_index(0);
     const card = sidebar._makeAppCard({ key: 'firefox', app, apps: [app], windows: [win] });
 
-    const iconBox = card._thumb.get_parent().get_children().find(c => c !== card._thumb);
+    const iconBox = card._thumb._iconBox;
     assert.ok(iconBox.style && iconBox.style.includes('drop-shadow'),
         `expected a drop shadow on the icon row, got ${iconBox.style}`);
 });
@@ -1278,6 +1380,64 @@ test('the 3D tilt and hover zoom live on the thumbnail, so the icon row never mo
     assert.equal(thumbAnim.rotation_angle_y, 0, 'the focused thumbnail goes flat');
 });
 
+test('the icon row counter-rotates the thumbnail tilt so it stays upright at rest and on hover', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'perspective-angle': 22, 'show-app-icons': true }));
+    const app = { get_id: () => 'firefox', create_icon_texture: s => { const i = new St.Widget(); i.set_size(s, s); return i; } };
+    const winA = new FakeWindow('firefox'); winA._ws = wsm.get_workspace_by_index(0);
+    const winB = new FakeWindow('files');   winB._ws = wsm.get_workspace_by_index(0);
+    const cardA = sidebar._makeAppCard({ key: 'firefox', app, apps: [app], windows: [winA] });
+    const cardB = sidebar._makeAppCard({ key: 'files', app, apps: [app], windows: [winB] });
+    sidebar._cards = [cardA, cardB];
+
+    const iconA = cardA._thumb._iconBox;
+    const iconB = cardB._thumb._iconBox;
+    assert.equal(iconA.rotation_angle_y, -22, 'at rest the row leans back by the thumbnail tilt');
+
+    sidebar._animateCardsEntrance();
+    assert.equal(iconA.rotation_angle_y, -22, 'entrance must settle the row upright');
+
+    let thumbA = null, iconAAnim = null, thumbB = null, iconBAnim = null;
+    cardA._thumb.ease = props => { thumbA = props; };
+    iconA.ease = props => { iconAAnim = props; };
+    cardB._thumb.ease = props => { thumbB = props; };
+    iconB.ease = props => { iconBAnim = props; };
+
+    sidebar._applyBellCurve(0);
+    assert.equal(thumbA.rotation_angle_y, 0, 'the hovered thumbnail goes flat');
+    assert.ok(Math.abs(iconAAnim.rotation_angle_y) < 1e-9, 'and its row stops counter-rotating');
+    assert.ok(thumbB.rotation_angle_y > 0, 'a neighbour keeps some tilt');
+    assert.equal(iconBAnim.rotation_angle_y, -thumbB.rotation_angle_y,
+        'the row counter-rotates exactly what the thumbnail keeps');
+
+    // makeSidebar() neutralises this method; exercise the real one here.
+    StageSidebar.prototype._resetAllCardScales.call(sidebar);
+    assert.equal(iconBAnim.rotation_angle_y, -22, 'resetting restores the full counter-tilt');
+});
+
+test('pressing a card squishes its thumbnail and releasing springs it back', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._activateWindow = () => {};   // isolate the press feedback from the flight
+    const win = new FakeWindow('firefox', { actor: makeWindowActor() });
+    win._ws = wsm.get_workspace_by_index(0);
+    const card = sidebar._makeWindowCard(win);
+    sidebar._cards = [card];
+    sidebar._hoveredIdx = 0;              // the pointer is on the card
+    const thumb = card._thumb;
+    const rest = 1.0 / sidebar._BASE_SCALE;   // the hover zoom the thumbnail carries
+
+    card.emit('button-press-event', fakeButtonEvent(1));
+    assert.ok(thumb._ease, 'pressing must animate the thumbnail');
+    assert.ok(Math.abs(thumb._ease.scale_x - rest * 0.94) < 1e-9, 'press squishes the thumbnail');
+    assert.ok(thumb._ease.duration < 150, 'the squish is quick');
+
+    card.emit('button-release-event', fakeButtonEvent(1));
+    assert.equal(thumb._ease.scale_x, rest, 'release springs back to the hover zoom');
+    assert.equal(thumb._ease.mode, Clutter.AnimationMode.EASE_OUT_BACK,
+        'the way back overshoots slightly, like a spring');
+});
+
 /* ═══ #19: an empty stage must not produce negative geometry ════════ */
 
 test('#19 a stage with no windows still yields a sanely sized thumbnail', () => {
@@ -1811,6 +1971,104 @@ test('only a window that just joined fades in, not the cards already on screen',
     assert.ok(sidebar._seenWindowSeqs.has(2), 'the new window is remembered as seen');
 });
 
+/* ═══ thumbnail appear / disappear animations ═════════════════════════ */
+
+test('a card that disappears collapses toward the panel edge while it fades', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'stack-panel-position': 'left' }));
+    const box = new St.BoxLayout();
+    sidebar._box = box;
+    const gone = new St.BoxLayout();
+    gone._winKeys = [1];
+    gone.set_size(100, 60);
+    gone.x = 5; gone.y = 10;
+    box.add_child(gone);
+    sidebar._cards = [gone];
+
+    sidebar._safeDestroyContent();   // parks the outgoing card on the uiGroup
+    sidebar._cards = [];             // the rebuild found nothing to show
+    sidebar._settleRemovedCards();
+
+    assert.ok(gone._ease, 'the removed card must animate out');
+    assert.equal(gone._ease.opacity, 0, 'it fades away');
+    assert.ok(gone._ease.scale_x < 1 && gone._ease.scale_y < 1, 'it shrinks as it leaves');
+    assert.ok(gone._ease.translation_x < 0, 'and slides toward the left panel edge');
+    assert.equal(gone._ease.mode, Clutter.AnimationMode.EASE_IN_CUBIC);
+    gone.finish();
+    assert.equal(gone.destroyed, true, 'and is destroyed when the exit completes');
+});
+
+test('a card that is merely rebuilt is swapped silently — no ghost left behind', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    const box = new St.BoxLayout();
+    sidebar._box = box;
+    const old = new St.BoxLayout();
+    old._winKeys = [1];
+    box.add_child(old);
+    sidebar._cards = [old];
+
+    sidebar._safeDestroyContent();
+    const fresh = new St.BoxLayout();
+    fresh._winKeys = [1];
+    sidebar._cards = [fresh];
+    sidebar._settleRemovedCards();
+
+    assert.equal(old.destroyed, true, 'the old twin is dropped at once');
+    assert.equal(old._ease, undefined, 'without an exit animation');
+});
+
+test('a new card slides in from the panel edge and its thumbnail pops in', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'stack-panel-position': 'left' }));
+    const card = new St.BoxLayout();
+    card._winKeys = [7];
+    const thumb = new St.Widget();
+    card._thumb = thumb;
+    sidebar._cards = [card];
+    sidebar._seenWindowSeqs = new Set();
+    let cardAnim = null, thumbAnim = null;
+    card.ease = props => { cardAnim = props; };
+    thumb.ease = props => { thumbAnim = props; };
+
+    sidebar._animateCardsEntrance();
+
+    assert.equal(card.opacity, 0, 'starts invisible');
+    assert.ok(card.translation_x < 0, 'starts left of its slot, toward the left panel edge');
+    assert.equal(cardAnim.opacity, 255, 'fades up to rest');
+    assert.equal(cardAnim.translation_x, 0, 'and slides home');
+    assert.equal(cardAnim.mode, Clutter.AnimationMode.EASE_OUT_QUINT);
+    assert.ok(thumbAnim && thumbAnim.mode === Clutter.AnimationMode.EASE_OUT_BACK,
+        'the thumbnail pops in with a springy overshoot');
+});
+
+test('a card whose slot shifts glides from its old spot to the new one', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings({ 'stack-panel-position': 'left' }));
+    const box = new St.BoxLayout();
+    sidebar._box = box;
+    const old = new St.BoxLayout();
+    old._winKeys = [1];
+    box.add_child(old);
+    sidebar._cards = [old];
+
+    sidebar._safeDestroyContent();       // records the old slot (0, 0)
+    const fresh = new St.BoxLayout();
+    fresh._winKeys = [1];
+    fresh.set_position(0, 40);           // the box laid it out 40px lower
+    box.add_child(fresh);
+    sidebar._cards = [fresh];
+    sidebar._settleRemovedCards();
+    sidebar._seenWindowSeqs = new Set([1]);
+    sidebar._animateCardsEntrance();
+
+    fresh.emit('notify::y');             // layout pass moves the card
+    assert.ok(fresh._ease, 'expected a glide transition');
+    assert.equal(fresh.translation_y, -40, 'it starts at its old spot');
+    assert.equal(fresh._ease.translation_y, 0, 'and glides home');
+    assert.equal(fresh._ease.mode, Clutter.AnimationMode.EASE_OUT_QUINT);
+});
+
 test('activating from all-windows never minimizes or regroups anything', () => {
     const [ws0, ws1] = wsm.reset(2);
     wsm.setActive(ws0);
@@ -1977,8 +2235,8 @@ test('a merged app card shows one icon per member app', () => {
     const group = { key: 'firefox', app: appA, apps: [appA, appB], windows: [winA, winB] };
     const card = sidebar._makeAppCard(group);
 
-    // Icons now overlay the thumbnail inside a body actor, not as a sibling card child.
-    const iconBox = card._thumb.get_parent().get_children().find(c => c !== card._thumb);
+    // Icons overlay the thumbnail from inside its front layer.
+    const iconBox = card._thumb._iconBox;
     assert.ok(iconBox, 'expected an icon row for a merged card');
     assert.equal(iconBox.get_children().length, 2, 'expected one icon per member app');
 });
@@ -1991,7 +2249,7 @@ test('an unmerged app card still shows exactly one icon (no regression)', () => 
 
     const group = { key: 'firefox', app: appA, apps: [appA], windows: [winA] };
     const card = sidebar._makeAppCard(group);
-    const iconBox = card._thumb.get_parent().get_children().find(c => c !== card._thumb);
+    const iconBox = card._thumb._iconBox;
     assert.equal(iconBox.get_children().length, 1);
 });
 
@@ -2000,7 +2258,7 @@ test('an unmerged app card still shows exactly one icon (no regression)', () => 
 function fakeButtonEvent(button) { return { get_button: () => button }; }
 function fakeMotionEvent(x, y) { return { get_coords: () => [x, y] }; }
 
-test('the icon row hangs off the thumbnail bottom-left tip and follows icon-size', () => {
+test('the icon row straddles the thumbnail bottom-left corner and follows icon-size', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings({ 'show-app-icons': true, 'icon-size': 40 }));
     const app = { get_id: () => 'firefox', create_icon_texture: s => { const i = new St.Widget(); i.set_size(s, s); return i; } };
@@ -2009,19 +2267,23 @@ test('the icon row hangs off the thumbnail bottom-left tip and follows icon-size
     const group = { key: 'firefox', app, apps: [app], windows: [win] };
     const card = sidebar._makeAppCard(group);
     const thumb = card._thumb;
-    const iconBox = thumb.get_parent().get_children().find(c => c !== thumb);
+    const iconBox = thumb._iconBox;
 
-    // The thumbnail's bottom-left corner is the centre of the first icon; the
-    // body is padded by half an icon, so the row stays inside the actor tree
-    // (outside it the pointer could not reach it).
-    assert.equal(iconBox.x, 20, 'first icon must be centred on the thumbnail edge');
+    assert.ok(iconBox, 'expected an icon row on the thumbnail');
+    assert.equal(iconBox.get_parent(), thumb._frontLayer,
+        'row must live in the front layer so it tracks the tilted corner');
+    // tip of the thumbnail (0, front height) lands on the first icon's centre,
+    // nudged a quarter icon to the right
+    assert.equal(iconBox.x, -10, 'row must start half an icon minus the nudge left of the thumbnail edge');
     assert.equal(iconBox.y, thumb._frontLayer.height - 20,
         'row must be centred on the thumbnail bottom edge');
     assert.equal(iconBox.get_children()[0].width, 40, 'icon-size must size the texture');
-
-    const body = thumb.get_parent();
-    assert.equal(body.width, thumb.width + 20, 'body grows by half an icon on the left');
-    assert.equal(body.height, thumb.height + 20, 'body grows by half an icon at the bottom');
+    assert.equal(iconBox.rotation_angle_y, -(sidebar._PERSP_ANGLE * sidebar._ROT_SIGN),
+        'row must counter-rotate the thumbnail tilt so it stays upright');
+    // the body carries padding so the overhang stays clickable
+    assert.equal(thumb.x, 10, 'thumbnail shifts right by the horizontal overhang');
+    assert.equal(thumb.get_parent().width, thumb.width + 10);
+    assert.equal(thumb.get_parent().height, thumb.height + 20);
 });
 
 test('a click with no movement still activates the app (no regression from drag wiring)', () => {
@@ -2539,6 +2801,20 @@ test('_buildIconRow adds one icon widget per window in the group', () => {
     const container = new St.Widget({});
     arc._buildIconRow(container, group, 158, 42, 20, 12, 1, grid);
     assert.equal(container.children.length, 1);
+});
+
+test('_buildIconRow on the left panel aligns the icon inside the card bottom-left corner', () => {
+    const win1 = new FakeWindow('appA', { actor: makeWindowActor() });
+    const group = { app: { get_id: () => 'appA' }, apps: [], windows: [win1], appIds: ['appA'], key: 'appA' };
+    const arc = new ArcSidebar(makeSettings({ 'arc-panel-position': 'left' }));
+    arc._pos = 'left';
+    const grid = arc._buildGrid(group, 158, 89, 1);
+    const container = new St.Widget({});
+    arc._buildIconRow(container, group, 158, 42, 20, 12, 1, grid);
+    const icon = container.children[0];
+    const { cH } = grid._cards[0];
+    assert.equal(icon.x, 12, 'icon left edge must line up with the card left edge');
+    assert.equal(icon.y + icon.height, cH, 'icon bottom edge must line up with the card bottom edge');
 });
 
 /* ═══ ArcSidebar: _redraw() main render loop ══════════════════════════ */
