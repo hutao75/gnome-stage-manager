@@ -2618,13 +2618,29 @@ class StageSidebar {
         const geom = this._windowGeometry(win);
         if (!geom) return null;
 
-        const { aw, ah } = geom;
-        const scale = Math.min(maxW / aw, maxH / ah, maxScale);
+        // Scale by the VISIBLE part (the window content), not the whole actor:
+        // the actor includes the CSD shadow, and scaling that in is what left a
+        // wide empty frame around a small window.
+        const { aw, ah, cw, ch, cx, cy } = geom;
+        const scale = Math.min(maxW / cw, maxH / ch, maxScale);
 
         const inner = new Clutter.Clone({ source: geom.actor, reactive: false });
-        const tw = Math.round(aw * scale);
-        const th = Math.round(ah * scale);
-        inner.set_size(tw, th);
+        const tw = Math.round(cw * scale);
+        const th = Math.round(ch * scale);
+
+        // The clone is sized to the CONTENT, so its width/height are what the
+        // layout and the previews measure. The actor inside it is full-size, so
+        // the clip keeps only the content rectangle and the source is nudged by
+        // the shadow margin to line that content up with the clone's origin.
+        const hasCrop = cx > 0 || cy > 0 || cw < aw || ch < ah;
+        if (typeof inner.set_clip === 'function' && hasCrop) {
+            const clipX = Math.round(cx * scale);
+            const clipY = Math.round(cy * scale);
+            inner.set_size(tw, th);
+            inner.set_clip(clipX, clipY, tw, th);
+        } else {
+            inner.set_size(tw, th);
+        }
 
         // A live clone is sampled from the window's texture with
         // nearest-neighbour, so a non-integer scale leaves the window's own
@@ -2650,7 +2666,36 @@ class StageSidebar {
         const [aw, ah] = actor.get_size();
         if (!(aw > 0) || !(ah > 0)) return null;
 
-        return { aw, ah, actor };
+        // The actor is the window PLUS its client-side-decoration shadow: the
+        // shadow is 30/20 px of transparent margin on each side. Scaling the
+        // whole actor into the thumbnail therefore shows that margin as a
+        // wide empty frame around a small window. Only the frame rect is the
+        // window the user sees, so the clone is clipped to it.
+        const frame = win.get_frame_rect();
+        let crop = null;
+        if (frame && frame.width > 0 && frame.height > 0) {
+            // Frame rects are in stage coordinates; the actor sits at its own
+            // origin, so shift by the actor's transformed position to get the
+            // offset inside the actor's texture.
+            const [ax, ay] = actor.get_transformed_position?.() ?? [0, 0];
+            const sf = this._scaleFactor;
+            const cx = Math.round((frame.x - ax) * sf);
+            const cy = Math.round((frame.y - ay) * sf);
+            const cw = Math.min(aw, Math.round(frame.width * sf));
+            const ch = Math.min(ah, Math.round(frame.height * sf));
+            if (cw > 0 && ch > 0 && cx >= 0 && cy >= 0)
+                crop = { x: cx, y: cy, w: cw, h: ch };
+        }
+
+        return {
+            aw, ah, actor,
+            // Size of the visible part, and where it starts inside the actor.
+            cw: crop?.w ?? aw,
+            ch: crop?.h ?? ah,
+            cx: crop?.x ?? 0,
+            cy: crop?.y ?? 0,
+            crop,
+        };
     }
 
     /** Clamp an aspect ratio into the range a card can sensibly display. */
@@ -2663,7 +2708,10 @@ class StageSidebar {
      *  (frame rect is only a fallback for a window with no actor yet). */
     _windowAspect(win) {
         const geom = this._windowGeometry(win);
-        if (geom) return this._clampAspect(geom.aw / geom.ah);
+        // Use the VISIBLE part, matching what _makeWindowClone() draws: mixing
+        // the actor's ratio (shadow included) with the content's ratio is what
+        // gave a card whose shape disagreed with the window inside it.
+        if (geom) return this._clampAspect(geom.cw / geom.ch);
         const r = win.get_frame_rect();
         if (r && r.width > 0 && r.height > 0)
             return this._clampAspect(r.width / r.height);

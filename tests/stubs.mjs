@@ -60,6 +60,7 @@ class FakeActor {
     set_pivot_point() {}
     set_style_class_name(n) { this.styleClass = n; }
     set_style(st) { this.style = st; }
+    set_clip(x, y, w, h) { this._clip = { x, y, w, h }; }
     set_offscreen_redirect(r) { this.offscreenRedirect = r; }
     get_style() { return this.style ?? null; }
     set_opacity(o) { this.opacity = o; }

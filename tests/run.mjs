@@ -824,25 +824,28 @@ test('a pause longer than the window starts a fresh gesture', () => {
 
 /* ═══ #17: thumbnails keep aspect ratio and drop the CSD shadow ═════ *//* ═══ #17: thumbnails keep aspect ratio and drop the CSD shadow ═════ *//* ═══ #17: thumbnails keep aspect ratio and drop the CSD shadow ═════ */
 
-test('#17 the whole window is shown, scaled to fit and never cropped', () => {
+test('#17 the thumbnail shows the window content, with the CSD shadow cut away', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings());
-    // 1600x1000 actor (1.6:1). Nothing may be clipped away.
-    const w = new FakeWindow('appA', { actor: makeWindowActor({ size: [1600, 1000] }) });
+    // The actor carries the CSD shadow: 860x660 for an 800x600 window.
+    // actor at (-30,-20) with size 860x660; the window inside is 800x600 so it
+    // sits at (0,0) — the shadow is the 30/20 margin around it.
+    const w = new FakeWindow('appA', {
+        actor: makeWindowActor({ size: [860, 660] }),
+        frame: { x: 0, y: 0, width: 800, height: 600 },
+    });
+
+    const geom = sidebar._windowGeometry(w);
+    assert.equal(geom.cw, 800, 'the content width is the frame, not the actor');
+    assert.equal(geom.ch, 600);
+    assert.equal(geom.cx, 30, 'the content starts 30px into the actor');
+    assert.equal(geom.cy, 20);
 
     const clone = sidebar._makeWindowClone(w, 170, 110);
     assert.ok(clone, 'expected a clone');
-
-    // 1.6:1 into a 170x110 box is width-limited, so width fills and height follows.
-    const scale = Math.min(170 / 1600, 110 / 1000);
-    assert.equal(clone.width, Math.round(1600 * scale), 'width should fill the box');
-    assert.equal(clone.height, Math.round(1000 * scale), 'height must follow the actor aspect');
-    assert.ok(clone.width <= 170 && clone.height <= 110, 'must fit inside the thumbnail box');
-
-    // No cropping: the drawn size must match the actor's full aspect exactly.
-    assert.ok(Math.abs(clone.width / clone.height - 1600 / 1000) < 0.02,
-        `aspect distorted: ${clone.width}x${clone.height}`);
-    assert.equal(clone.get_children().length, 0, 'no clipping wrapper should be involved');
+    assert.ok(clone._clip, 'the clone must be clipped to the content rect');
+    assert.equal(clone._clip.w, Math.round(800 * Math.min(170 / 800, 110 / 600)),
+        'the visible width is the window, not the actor');
 });
 
 test('#17 the preview never magnifies a small window past 1:1', () => {
@@ -1197,9 +1200,11 @@ test('thumbnail shape follows the window it shows, not a fixed ratio', () => {
     assert.ok(tall.height > wide.height,
         `a portrait window should give a taller card (got ${tall.height} vs ${wide.height})`);
 
-    // And the shape should actually match the window, not some average.
+    // And the shape should actually match the window content (the actor's own
+    // 1600x900 includes the CSD shadow; the visible frame is what counts).
     const [w, h] = sidebar._thumbSize(1, sidebar._windowAspect(landscape));
-    assert.ok(Math.abs(w / h - 1600 / 900) < 0.05, `shape drifted: ${w}x${h}`);
+    const f = landscape.get_frame_rect();
+    assert.ok(Math.abs(w / h - f.width / f.height) < 0.05, `shape drifted: ${w}x${h}`);
     // The clone must fill that box, not sit letterboxed inside it.
     const drawn = sidebar._makeWindowClone(landscape, w, h);
     assert.ok(Math.abs(drawn.width / w - 1) < 0.05 && Math.abs(drawn.height / h - 1) < 0.05,
