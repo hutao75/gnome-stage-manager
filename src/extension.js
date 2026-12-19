@@ -626,9 +626,13 @@ class StageSidebar {
             reactive: true,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
+            // A small gutter, not 24px: the card already carries its own 14px
+            // padding, and the extra gutter pushed the icon row (which hangs
+            // half an icon left of the thumbnail) out past the panel edge,
+            // where pointer moves counted as leaving and hid the sidebar.
             style: vertical
-                ? `padding: ${Math.round(24 * sf)}px 0px; spacing: ${Math.round(10 * sf)}px;`
-                : `padding: 0px ${Math.round(24 * sf)}px; spacing: ${Math.round(10 * sf)}px;`,
+                ? `padding: ${Math.round(8 * sf)}px 0px; spacing: ${Math.round(10 * sf)}px;`
+                : `padding: 0px ${Math.round(8 * sf)}px; spacing: ${Math.round(10 * sf)}px;`,
         });
         this._setOrientation(this._box, vertical);
         this._scroll.set_child(this._box);
@@ -2501,10 +2505,14 @@ class StageSidebar {
             // Anchored to the front layer, i.e. the window thumbnail the user
             // reads as the card: back layers fan to the right and must not
             // push the row. The thumbnail's bottom-left tip sits on the centre
-            // of the first icon, so the row hangs off that corner.
+            // of the first icon, so the row hangs off that corner — but clamp
+            // at the body's left edge: a row sticking outside the actor tree is
+            // unreachable by the pointer, and moving onto it counts as leaving
+            // the panel, which hid the sidebar.
             const front = thumb._frontLayer;
             const fh = front ? front.height : thumb.height;
-            iconBox.set_position(-Math.round(iconPx / 2), fh - Math.round(iconPx / 2));
+            const x = Math.max(0, -Math.round(iconPx / 2));
+            iconBox.set_position(x, fh - Math.round(iconPx / 2));
             body.add_child(iconBox);
         }
 
