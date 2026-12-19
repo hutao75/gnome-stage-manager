@@ -46,7 +46,7 @@ msgstr[0] "%d 个窗口（已最小化）"
 
 #: src/extension.js:4895 src/prefs.js:32 src/prefs.js:475
 msgid "Stage Manager"
-msgstr "舞台调度"
+msgstr "前台调度"
 
 #: src/prefs.js:22
 msgid "Behavior"
@@ -114,7 +114,7 @@ msgstr "给它单独一个舞台（堆叠模式）"
 
 #: src/prefs.js:108
 msgid "Stage Manager Sidebar"
-msgstr "舞台调度侧栏"
+msgstr "前台调度侧栏"
 
 #: src/prefs.js:109
 msgid "Thumbnail cards for your inactive stages, at the screen edge"
@@ -157,11 +157,11 @@ msgstr "卡片分组方式"
 msgid ""
 "Groups = Stage Manager (swap), Apps = per-app (focus), Workspaces, All "
 "Windows"
-msgstr "分组 = 舞台调度（切换舞台），应用 = 按应用聚焦，工作区，全部窗口"
+msgstr "分组 = 前台调度（切换舞台），应用 = 按应用聚焦，工作区，全部窗口"
 
 #: src/prefs.js:147
 msgid "Groups (Stage Manager)"
-msgstr "分组（舞台调度）"
+msgstr "分组（前台调度）"
 
 #: src/prefs.js:148
 msgid "Apps (per-app focus)"
@@ -706,7 +706,7 @@ msgstr "重置"
 
 #: src/prefs.js:591
 msgid "Return every Stage Manager preference to its default"
-msgstr "把所有舞台调度设置恢复为默认值"
+msgstr "把所有前台调度设置恢复为默认值"
 
 #: src/prefs.js:596
 msgid "Reset All Settings"
@@ -798,7 +798,7 @@ msgstr ""
 
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:42
 msgid "Width of the stage manager sidebar in pixels."
-msgstr "舞台调度侧栏的宽度（像素）。"
+msgstr "前台调度侧栏的宽度（像素）。"
 
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:53
 msgid ""
@@ -838,7 +838,7 @@ msgid ""
 "for the sidebar, since windows then never cover it."
 msgstr ""
 "关闭自动隐藏时，窗口与侧栏区域重叠期间侧栏会滑出隐藏，使该窗口保持完整可点"
-"击；区域清空后自动回来，与 macOS 舞台调度一致。期间可把指针移到屏幕边缘唤出。"
+"击；区域清空后自动回来，与 macOS 前台调度一致。期间可把指针移到屏幕边缘唤出。"
 "为侧栏预留空间时此项无效，因为那样窗口不会遮挡侧栏。"
 
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:77
@@ -962,7 +962,7 @@ msgstr "侧栏中应用图标的大小（逻辑像素）。"
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:162
 #, fuzzy
 msgid "Stage Manager Enabled"
-msgstr "舞台调度"
+msgstr "前台调度"
 
 #: src/schemas/org.gnome.shell.extensions.stage-manager.gschema.xml:163
 msgid ""
@@ -981,7 +981,7 @@ msgid ""
 "'apps' = per-app (just focus), 'workspaces' = other workspaces, 'all-"
 "windows' = every window on every workspace (click to activate)."
 msgstr ""
-"侧栏卡片的显示内容。'groups' = 舞台调度（切换分组），'apps' = 按应用（仅聚"
+"侧栏卡片的显示内容。'groups' = 前台调度（切换分组），'apps' = 按应用（仅聚"
 "焦），'workspaces' = 其它工作区，'all-windows' = 所有工作区的每个窗口（点击即"
 "激活）。"
 
