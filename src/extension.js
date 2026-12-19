@@ -388,6 +388,10 @@ class StageSidebar {
         this._flyInClone = null;
         this._flyInExtras = new Set();
         this._flyOutClones = new Set();
+        // A window already in flight must not launch a second clone: rapid
+        // clicks used to overwrite _flyInClone and strand the first one on
+        // screen as a duplicate window.
+        this._flyingWindows = new Set();
 
         // Old cards parked on the uiGroup mid-refresh, waiting to hear whether
         // they were replaced (dropped) or really went away (animated out).
@@ -2324,6 +2328,11 @@ class StageSidebar {
         const tuck = !win.minimized;
         if (tuck && !win.can_minimize())
             return false;
+        // Ignore a second click while this window is already flying. Starting
+        // another flight would replace _flyInClone and leave the first clone
+        // on screen forever — the "duplicate window" from rapid clicks.
+        if (this._flyingWindows.has(win))
+            return false;
 
         const flight = this._makeWindowFlightClone(win);
         if (!flight)
@@ -2338,13 +2347,18 @@ class StageSidebar {
         }
 
         this._flyInClone = clone;
+        // Track it in the set too, so even if another flight starts the
+        // cleanup path can still find and destroy this clone.
+        this._flyInExtras.add(clone);
+        this._flyingWindows.add(win);
         clone.ease({
             x: target.x, y: target.y,
             scale_x: 1, scale_y: 1,
             duration: this._animMs(FLY_IN_MS),
             mode: Clutter.AnimationMode.EASE_OUT_QUINT,
             onComplete: () => {
-                this._destroyFlyIn();
+                this._dropFlightClone(clone);
+                this._flyingWindows.delete(win);
                 this._finishActivation(win);
             },
         });
@@ -2370,6 +2384,11 @@ class StageSidebar {
         this._flyInClone = null;
         this._flyInExtras.clear();
         this._flyOutClones.clear();
+        // If a flight was cancelled mid-air, put its window back rather than
+        // leaving it minimized with no clone to represent it.
+        for (const win of this._flyingWindows)
+            this._restoreFlying(win);
+        this._flyingWindows.clear();
     }
 
     /** macOS-style stage swap for a card click in Groups mode: the outgoing
@@ -2444,12 +2463,14 @@ class StageSidebar {
             const { clone, target } = flight;
             this._startFlightFromCard(clone, target, inRect);
             let wait = 0;
+            // Track every clone in the set, including the front one, so a
+            // later click can never strand it outside the cleanup path.
+            this._flyInExtras.add(clone);
             if (isFront) {
                 this._flyInClone = clone;
             } else {
                 delay += SWAP_STAGGER_MS;
                 wait = delay;
-                this._flyInExtras.add(clone);
             }
             clone.ease({
                 x: target.x, y: target.y,

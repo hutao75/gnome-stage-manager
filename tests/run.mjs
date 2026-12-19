@@ -542,6 +542,28 @@ test('a window already on screen is tucked away for its flight and restored on l
         'the tuck and the restore both skip mutter effects — the flight is the animation');
 });
 
+test('rapid clicks on the same window never leave a duplicate clone behind', () => {
+    wsm.reset(1);
+    const sidebar = makeSidebar(makeSettings());
+    sidebar._effectiveAutoHide = () => false;
+    sidebar._scheduleRefresh = () => {};
+    const win = new FakeWindow('firefox', {
+        minimized: true, actor: makeWindowActor(),
+    });
+    const rect = { x: 0, y: 0, width: 100, height: 60 };
+
+    assert.equal(sidebar._flyInFromCard(win, rect), true, 'the first click starts a flight');
+    const first = sidebar._flyInClone;
+    assert.equal(sidebar._flyInFromCard(win, rect), false,
+        'a second click mid-flight must not launch a second clone');
+    assert.equal(sidebar._flyInClone, first, 'the original clone is still the one in flight');
+    assert.equal(sidebar._flyInExtras.size, 1, 'exactly one clone is tracked');
+
+    first.finish();
+    assert.equal(sidebar._flyInClone, null, 'no clone is left on screen');
+    assert.equal(sidebar._flyInExtras.size, 0, 'and the tracking set is empty');
+});
+
 test('a window that cannot be minimized just comes forward instead of flying', () => {
     wsm.reset(1);
     const sidebar = makeSidebar(makeSettings());

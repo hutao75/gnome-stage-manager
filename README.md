@@ -146,6 +146,13 @@ it usable under GNOME Shell 51.
 
 ### 2026-12-19
 
+- **Rapid clicks no longer strand a duplicate window.** Clicking the same card
+  repeatedly used to start a second flight while the first clone was still in
+  the air; the new clone replaced `_flyInClone` and the old one stayed on
+  screen forever. A window already in flight is now ignored, every clone is
+  tracked in one set so any cleanup path can find it, a clone only removes
+  itself when its animation ends, and cancelling a flight restores the window
+  it was carrying.
 - **Floating thumbnails.** Every thumbnail layer now casts a two-layer shadow —
   a tight contact shadow plus a wider ambient one — so the previews sit off the
   desktop like macOS windows instead of lying flat against it.
